@@ -17,15 +17,18 @@ import {
   EyeOff,
   QrCode,
   Share2,
+  User,
 } from 'lucide-react';
 import { Athlete, Ski, Tester, TestResult, TestSession } from '../types';
 import { useI18n } from '../src/lib/i18n';
 import { buildSheetOcrPrompt, ParsedAiSheetResult } from '../src/lib/aiBridgeService';
 import { knockoutResults, knockoutRounds } from '../src/lib/knockout';
+import type { SoloResult, SoloTest } from '../src/lib/soloTest';
 import { loadBlindDraft, loadTestDraft, saveTestDraft } from '../src/lib/testDraft';
 import { fetchLocalWeather } from '../src/lib/weatherService';
 import { Card } from './Card';
 import { BlindTestRunner } from './BlindTestRunner';
+import { SoloTestPanel } from './SoloTestPanel';
 import { AiBridgeModal } from './AiBridgeModal';
 
 interface SessionInputProps {
@@ -43,7 +46,7 @@ interface SessionInputProps {
   presetSkiIds?: string[];
 }
 
-type InputMode = 'glide' | 'blind' | 'kick' | 'product' | 'bracket' | 'ocr';
+type InputMode = 'glide' | 'blind' | 'kick' | 'product' | 'solo' | 'bracket' | 'ocr';
 
 interface OcrTable {
   category: string;
@@ -70,7 +73,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
 }) => {
   const { lang, t, tx, term } = useI18n();
   const [draft] = useState(loadTestDraft);
-  const draftInProgress = !!draft && (draft.results.length > 0 || draft.knockout.slots.some(Boolean));
+  const draftInProgress = !!draft && (draft.results.length > 0 || draft.knockout.slots.some(Boolean) || !!draft.solo?.skiIds.length);
   const presetSkis = (presetSkiIds || [])
     .map((id) => skis.find((s) => s.id === id))
     .filter((s): s is Ski => !!s);
@@ -134,6 +137,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
   const [bracketWinners, setBracketWinners] = useState<Record<string, string>>(draft?.knockout.winners ?? {});
   const [bracketGaps, setBracketGaps] = useState<Record<string, number>>(draft?.knockout.gaps ?? {});
   const bracketSize = bracketSlots.length;
+  const [solo, setSolo] = useState<SoloTest>(draft?.solo ?? { skiIds: [], lengths: [] });
 
   const draftValues = {
     mode,
@@ -149,6 +153,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
     productCategory,
     results,
     knockout: { slots: bracketSlots, winners: bracketWinners, gaps: bracketGaps },
+    solo,
   };
   const draftJson = JSON.stringify(draftValues);
   useEffect(() => saveTestDraft(JSON.parse(draftJson)), [draftJson]);
@@ -160,6 +165,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
     setBracketSlots(emptyKnockout.slots);
     setBracketWinners({});
     setBracketGaps({});
+    setSolo({ skiIds: [], lengths: [] });
     setShowDraftNotice(false);
   };
 
@@ -352,6 +358,43 @@ export const SessionInput: React.FC<SessionInputProps> = ({
     });
   };
 
+  const applySoloResult = ({ standings }: SoloResult, runsPerPair: number) => {
+    setResults(
+      standings.map(({ ski_id, rank, diff_cm }) => {
+        const ski = skis.find((s) => s.id === ski_id);
+        return {
+          id: `solo_${Date.now()}_${ski_id}`,
+          ski_id,
+          rank,
+          diff_cm,
+          grind: ski?.grind,
+          structure: ski?.structure || 'None',
+          is_race_pair: rank === 1,
+        };
+      })
+    );
+    const averages = standings
+      .map((s) => `#${s.ski_id} ${s.averageM.toFixed(2).replace('.', lang === 'no' ? ',' : '.')} m`)
+      .join(', ');
+    setNotes((prev) =>
+      [
+        tx(
+          `Testet alene, ${runsPerPair} drag per par. Snitt: ${averages}`,
+          `Tested alone, ${runsPerPair} runs per pair. Averages: ${averages}`
+        ),
+        prev,
+      ]
+        .filter(Boolean)
+        .join('\n')
+    );
+    setSolo({ skiIds: [], lengths: [] });
+    setMode('glide');
+    setStatusMessage({
+      type: 'success',
+      text: tx('Resultatet er regnet ut. Se over og lagre.', 'The result is calculated. Check it and save.'),
+    });
+  };
+
   // Server-Side Gemini AI Sheet OCR Handler
   const handleScanFiles = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
@@ -526,7 +569,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
       setLastSavedSessionId(session.id);
       clearTest();
       // Saving can leave this page before the state above is stored
-      saveTestDraft({ ...draftValues, results: [], notes: '', knockout: emptyKnockout });
+      saveTestDraft({ ...draftValues, results: [], notes: '', knockout: emptyKnockout, solo: undefined });
     } catch (err: any) {
       setStatusMessage({ type: 'error', text: err?.message || tx('Testen ble ikke lagret. Prøv igjen.', 'The test was not saved. Try again.') });
     } finally {
@@ -583,6 +626,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
     { id: 'blind', label: t('logger.blindTab'), icon: EyeOff },
     { id: 'kick', label: t('logger.kickTab'), icon: Check },
     { id: 'product', label: t('logger.productTab'), icon: FlaskConical },
+    { id: 'solo', label: t('logger.soloTab'), icon: User },
     { id: 'bracket', label: t('logger.bracketTab'), icon: GitMerge },
     { id: 'ocr', label: t('logger.ocrTab'), icon: Camera },
   ];
@@ -978,6 +1022,10 @@ export const SessionInput: React.FC<SessionInputProps> = ({
             )}
           </div>
         </Card>
+      )}
+
+      {mode === 'solo' && (
+        <SoloTestPanel skis={skis} test={solo} onChange={setSolo} onUseResult={applySoloResult} />
       )}
 
       {/* KNOCKOUT BRACKET PANEL */}

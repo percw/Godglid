@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Loader2, MapPin, Plus } from 'lucide-react';
+import { Loader2, MapPin, Plus, Search } from 'lucide-react';
 import type { Ski, TestSession } from '../types';
 import { useI18n } from '../src/lib/i18n';
 import {
@@ -12,7 +12,13 @@ import {
   type Certainty,
   type Recommendation,
 } from '../src/lib/recommend';
-import { fetchLocalForecast, fetchLocalWeather, type DayForecast } from '../src/lib/weatherService';
+import {
+  fetchLocalWeather,
+  fetchPlaceForecast,
+  searchPlaces,
+  type DayForecast,
+  type ForecastPlace,
+} from '../src/lib/weatherService';
 import { Badge } from './Badge';
 import { Card } from './Card';
 import { RangeSlider } from './RangeSlider';
@@ -40,11 +46,21 @@ export const TodayPanel: React.FC<TodayPanelProps> = ({ skis, sessions, onSelect
   const [loading, setLoading] = useState(false);
   const [weatherNote, setWeatherNote] = useState('');
   const [forecast, setForecast] = useState<DayForecast[]>([]);
+  const [placeName, setPlaceName] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [places, setPlaces] = useState<Awaited<ReturnType<typeof searchPlaces>>>([]);
+
+  const showForecast = (result: Awaited<ReturnType<typeof fetchPlaceForecast>>) => {
+    setForecast(result?.days ?? []);
+    setPlaceName(result?.place.name ?? '');
+    return result?.days[0];
+  };
 
   // Shows the coming days right away for anyone who has used the weather here before
   useEffect(() => {
-    fetchLocalForecast()
-      .then(setForecast)
+    fetchPlaceForecast()
+      .then(showForecast)
       .catch(() => undefined);
   }, []);
 
@@ -83,10 +99,43 @@ export const TodayPanel: React.FC<TodayPanelProps> = ({ skis, sessions, onSelect
         setWeatherNote(tx('Fikk ikke posisjonen din. Dra i temperaturen selv.', 'Could not get your position. Set the temperature yourself.'));
       } else {
         setChosenTemp(clampTemp(weather.airTemp));
-        setForecast(await fetchLocalForecast(weather));
+        showForecast(await fetchPlaceForecast({ latitude: weather.latitude, longitude: weather.longitude }));
+        setSearchOpen(false);
       }
     } catch {
       setWeatherNote(tx('Fikk ikke hentet været. Dra i temperaturen selv.', 'Could not load the weather. Set the temperature yourself.'));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const findPlaces = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (query.trim().length < 2) return;
+    setLoading(true);
+    setWeatherNote('');
+    try {
+      const found = await searchPlaces(query.trim(), lang);
+      setPlaces(found);
+      if (found.length === 0) setWeatherNote(tx('Fant ikke stedet. Prøv nærmeste by.', 'Place not found. Try the nearest town.'));
+    } catch {
+      setWeatherNote(tx('Fikk ikke søkt etter steder nå.', 'Could not search for places right now.'));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const choosePlace = async ({ name, latitude, longitude }: ForecastPlace) => {
+    setLoading(true);
+    setWeatherNote('');
+    try {
+      const firstDay = showForecast(await fetchPlaceForecast({ name, latitude, longitude }));
+      if (firstDay) setChosenTemp(clampTemp(firstDay.airTemp));
+      setSearchOpen(false);
+      setPlaces([]);
+      setQuery('');
+    } catch {
+      setWeatherNote(tx('Fikk ikke hentet været der.', 'Could not load the weather there.'));
     } finally {
       setLoading(false);
     }
@@ -187,13 +236,54 @@ export const TodayPanel: React.FC<TodayPanelProps> = ({ skis, sessions, onSelect
           {loading ? <Loader2 size={16} className="animate-spin" /> : <MapPin size={16} />}
           {tx('Bruk været her', 'Use weather here')}
         </button>
+        <button
+          type="button"
+          aria-expanded={searchOpen}
+          onClick={() => setSearchOpen((open) => !open)}
+          className="h-11 px-4 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
+        >
+          <Search size={16} /> {tx('Et annet sted', 'Another place')}
+        </button>
       </div>
+      {searchOpen && (
+        <div className="mt-3 space-y-2">
+          <form onSubmit={findPlaces} className="flex gap-2">
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              aria-label={tx('Søk etter sted', 'Search for a place')}
+              placeholder={tx('Stedet du skal gå', 'Where you will ski')}
+              className="flex-1 min-w-0 h-11 px-3 rounded-lg bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B]"
+            />
+            <button
+              type="submit"
+              disabled={loading}
+              className="h-11 px-4 rounded-lg bg-[#0066FF] text-white text-sm font-bold cursor-pointer disabled:opacity-60"
+            >
+              {tx('Søk', 'Search')}
+            </button>
+          </form>
+          {places.map((p) => (
+            <button
+              key={`${p.latitude}_${p.longitude}`}
+              type="button"
+              onClick={() => choosePlace(p)}
+              className="w-full min-h-11 px-3 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] text-left text-sm cursor-pointer"
+            >
+              <strong>{p.name}</strong> {p.region}
+            </button>
+          ))}
+        </div>
+      )}
       {weatherNote && <p className="mt-2 text-sm text-[#D97706] dark:text-[#F59E0B]">{weatherNote}</p>}
 
       {week.length > 0 && (
         <div className="mt-5">
           <p className="text-sm font-semibold text-[#475569] dark:text-[#94A3B8]">
-            {tx('Beste glid de neste dagene', 'Best glide the next days')}
+            {placeName
+              ? tx(`Beste glid i ${placeName} de neste dagene`, `Best glide in ${placeName} the next days`)
+              : tx('Beste glid de neste dagene', 'Best glide the next days')}
           </p>
           <div className="mt-2 flex gap-2 overflow-x-auto no-scrollbar">
             {week.map((day) => {
