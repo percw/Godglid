@@ -19,7 +19,7 @@ const DICTIONARY: Record<string, { en: string; no: string }> = {
   'nav.fleet': { en: 'Ski Park', no: 'Skipark' },
   'nav.fleet.short': { en: 'Park', no: 'Park' },
   'nav.history': { en: 'History & Import', no: 'Historikk' },
-  'nav.history.short': { en: 'History', no: 'Logg' },
+  'nav.history.short': { en: 'History', no: 'Historikk' },
   'nav.settings': { en: 'Team & Open Source', no: 'Lag & Åpen Kilde' },
   'nav.settings.short': { en: 'Settings', no: 'Oppsett' },
 
@@ -27,20 +27,21 @@ const DICTIONARY: Record<string, { en: string; no: string }> = {
   'sync.offline': { en: 'Offline', no: 'Frakoblet' },
   'sync.online': { en: 'Online', no: 'Tilkoblet' },
   'sync.pull': { en: 'Pull Sheet', no: 'Hent ark' },
-  'sync.push': { en: 'Sync to Sheet', no: 'Synk til ark' },
+  'sync.push': { en: 'Sync to Sheet', no: 'Synk nå' },
   'sync.queued': { en: 'queued', no: 'i kø' },
   'sync.synced': { en: 'Synced', no: 'Synkronisert' },
   'sync.scanQr': { en: 'Scan QR', no: 'Skann QR' },
   'sync.pairs': { en: 'pairs', no: 'par' },
   'sync.sessions': { en: 'sessions', no: 'økter' },
+  'sync.localOnly': { en: 'This device only', no: 'Kun denne enheten' },
   'sync.connectSheet': { en: 'Connect Google Sheet', no: 'Koble Google-ark' },
 
   // Race Lab & Weather
   'racelab.title': { en: '2027 Race Lab & Predictor', no: '2027 Rennlab & Prognose' },
   'racelab.kicker': { en: 'Unified 2027 World Cup Prediction Engine', no: 'Samlet 2027 Verdenscup-prognosemotor' },
   'racelab.subtitle': {
-    en: 'Empirical Bayes kernel weighting over temperature, humidity, snow grain, track state, venue proxy & recency.',
-    no: 'Empirisk Bayes-vekting på temperatur, luftfuktighet, snøkorn, føre, stadion-likhet og ferskhet.',
+    en: 'Empirical Bayes kernel weighting over temperature, humidity, snow grain, track state, venue & recency.',
+    no: 'Empirisk Bayes-vekting på temperatur, luftfuktighet, snøkorn, føre, stadion og ferskhet.',
   },
   'racelab.printBrief': { en: 'Print Race Brief', no: 'Skriv ut rennbrief' },
   'racelab.compareTop': { en: 'Compare Top', no: 'Sammenlign topp' },

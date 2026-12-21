@@ -15,6 +15,8 @@ import {
   Link2,
 } from 'lucide-react';
 import { Athlete, Ski, TeamBackupPayload, TeamMember, TeamProfile, Tester, TestSession } from '../types';
+import { useI18n } from '../src/lib/i18n';
+import { buildInviteUrl } from '../src/lib/autoSetup';
 import { Card } from './Card';
 import { OpenSourceHub } from './OpenSourceHub';
 
@@ -72,6 +74,7 @@ export const TeamSettings: React.FC<TeamSettingsProps> = ({
   onSignOutOrExit,
   onSignInFromDemo,
 }) => {
+  const { lang } = useI18n();
   const [teamNameDraft, setTeamNameDraft] = useState(teamProfile?.name || '');
   const [copied, setCopied] = useState(false);
   const [copiedSheetUrl, setCopiedSheetUrl] = useState(false);
@@ -93,7 +96,7 @@ export const TeamSettings: React.FC<TeamSettingsProps> = ({
 
   const handleCopySheetUrl = () => {
     if (!sheetsMeta?.url) return;
-    navigator.clipboard?.writeText(sheetsMeta.url);
+    navigator.clipboard?.writeText(buildInviteUrl(sheetsMeta.spreadsheetId));
     setCopiedSheetUrl(true);
     setTimeout(() => setCopiedSheetUrl(false), 1800);
   };
@@ -209,11 +212,11 @@ export const TeamSettings: React.FC<TeamSettingsProps> = ({
                 >
                   {copiedSheetUrl ? (
                     <>
-                      <Check size={14} className="text-[#059669]" /> Link Copied
+                      <Check size={14} className="text-[#059669]" /> {lang === 'no' ? 'Kopiert' : 'Copied'}
                     </>
                   ) : (
                     <>
-                      <Copy size={14} /> Copy Sheet URL
+                      <Copy size={14} /> {lang === 'no' ? 'Kopier invitasjon' : 'Copy invite link'}
                     </>
                   )}
                 </button>
@@ -229,7 +232,9 @@ export const TeamSettings: React.FC<TeamSettingsProps> = ({
             </div>
 
             <p className="text-xs text-[#475569] dark:text-[#94A3B8]">
-              <strong>Team collaboration:</strong> Open your Google Sheet above and click Google's <strong>Share</strong> button to give teammates Editor access. They can paste the exact same URL into GodGlid to sync live with zero extra accounts or servers.
+              {lang === 'no'
+                ? 'Del arket med e-postadressen til de andre i Google Regneark, og send dem invitasjonen. Alt som logges, synkroniseres av seg selv.'
+                : 'Share the sheet with your teammates in Google Sheets, then send them the invite link. Everything you log syncs by itself.'}
             </p>
           </div>
         </Card>
@@ -458,7 +463,7 @@ export const TeamSettings: React.FC<TeamSettingsProps> = ({
                 type="text"
                 value={newWax}
                 onChange={(e) => setNewWax(e.target.value)}
-                placeholder="e.g. Rex NFX 21G..."
+                placeholder="f.eks. Glider middels"
                 className="flex-1 h-9 px-3 rounded-lg bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B] text-xs"
               />
               <button

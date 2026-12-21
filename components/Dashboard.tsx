@@ -27,7 +27,8 @@ import {
 } from 'lucide-react';
 import { Ski, TestSession } from '../types';
 import { Card } from './Card';
-import { computeFleetAuthority } from '../src/lib/analyticsEngine';
+import { computeFleetAuthority, computeKickRanking, isGlideSession } from '../src/lib/analyticsEngine';
+import { useI18n } from '../src/lib/i18n';
 
 interface DashboardProps {
   skis: Ski[];
@@ -39,7 +40,7 @@ interface DashboardProps {
   isDark?: boolean;
 }
 
-type DashTab = 'authority' | 'thermal' | 'venues' | 'path' | 'coverage';
+type DashTab = 'authority' | 'kick' | 'thermal' | 'venues' | 'path' | 'coverage';
 
 export const Dashboard: React.FC<DashboardProps> = ({
   skis,
@@ -50,13 +51,15 @@ export const Dashboard: React.FC<DashboardProps> = ({
   onOpenNewTest,
   isDark = false,
 }) => {
+  const { lang } = useI18n();
+  const tx = (no: string, en: string) => (lang === 'no' ? no : en);
   const [activeSubTab, setActiveSubTab] = useState<DashTab>('authority');
   const [search, setSearch] = useState('');
   const [sortBy, setSortBy] = useState<'bayesianZ' | 'elo' | 'winRate' | 'totalTests'>('bayesianZ');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
 
   const fleetSessions = useMemo(
-    () => sessions.filter((s) => s.session_type !== 'Product'),
+    () => sessions.filter(isGlideSession),
     [sessions]
   );
   const productSessions = useMemo(
@@ -68,6 +71,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
     () => computeFleetAuthority(skis, sessions),
     [skis, sessions]
   );
+
+  const kickRanking = useMemo(() => computeKickRanking(skis, sessions), [skis, sessions]);
 
   const filteredAuthority = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -259,7 +264,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
   };
 
   const tabs: { id: DashTab; label: string; icon: React.ElementType }[] = [
-    { id: 'authority', label: 'Fleet Authority', icon: Trophy },
+    { id: 'authority', label: tx('Glid', 'Glide'), icon: Trophy },
+    { id: 'kick', label: tx('Feste', 'Kick'), icon: Layers },
     { id: 'thermal', label: 'Sweet Spots', icon: ThermometerSnowflake },
     { id: 'venues', label: 'Venue Matrix', icon: MapPin },
     { id: 'path', label: 'Winning Path', icon: GitBranch },
@@ -354,7 +360,9 @@ export const Dashboard: React.FC<DashboardProps> = ({
             </span>
           </div>
           <p className="mt-1.5 text-xs font-mono text-[#475569] dark:text-[#94A3B8]">
-            {fleetSessions.length} Fleet · {productSessions.length} Product
+            {fleetSessions.length} {tx('glid', 'glide')} ·{' '}
+            {sessions.length - fleetSessions.length - productSessions.length} {tx('feste', 'kick')} ·{' '}
+            {productSessions.length} {tx('produkt', 'product')}
           </p>
         </Card>
 
@@ -399,6 +407,56 @@ export const Dashboard: React.FC<DashboardProps> = ({
       </div>
 
       {/* Main Content Area */}
+      {activeSubTab === 'kick' && (
+        <Card
+          title={tx('Festerangering', 'Kick ranking')}
+          subtitle={tx(
+            'Festekarakter mot de andre parene i samme test. Par med få tester trekkes mot 0.',
+            'Kick score against the other pairs in the same test. Pairs with few tests are pulled toward 0.'
+          )}
+          noPadding
+        >
+          {kickRanking.length === 0 ? (
+            <div className="p-10 text-center text-sm text-[#475569] dark:text-[#94A3B8]">
+              {tx(
+                'Logg en festetest med minst to par som har fått festekarakter.',
+                'Log a kick test with at least two pairs that have a kick score.'
+              )}
+            </div>
+          ) : (
+            <table className="w-full text-left text-sm">
+              <thead>
+                <tr className="border-b border-[#E2E8F0] dark:border-[#1E293B] text-xs text-[#475569] dark:text-[#94A3B8]">
+                  <th className="py-3 px-4">{tx('Par', 'Pair')}</th>
+                  <th className="py-3 px-2 text-right">{tx('Mot snittet', 'Vs. average')}</th>
+                  <th className="py-3 px-2 text-right">{tx('Feste', 'Kick')}</th>
+                  <th className="py-3 px-2 text-right">{tx('Glid', 'Glide')}</th>
+                  <th className="py-3 px-4 text-right">{tx('Tester', 'Tests')}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#E2E8F0] dark:divide-[#1E293B] tabular-nums">
+                {kickRanking.map((m) => (
+                  <tr
+                    key={m.ski.id}
+                    onClick={() => onSelectSki(m.ski.id)}
+                    className="hover:bg-[#F7F9FC] dark:hover:bg-[#161F30] cursor-pointer"
+                  >
+                    <td className="py-3 px-4 font-bold">{m.name}</td>
+                    <td className="py-3 px-2 text-right font-semibold">
+                      {m.kickEdge > 0 ? '+' : ''}
+                      {m.kickEdge.toFixed(1)}
+                    </td>
+                    <td className="py-3 px-2 text-right">{m.avgKick.toFixed(1)}</td>
+                    <td className="py-3 px-2 text-right">{m.avgGlide?.toFixed(1) ?? '–'}</td>
+                    <td className="py-3 px-4 text-right">{m.tests}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </Card>
+      )}
+
       {activeSubTab === 'authority' && (
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
           <div className="xl:col-span-8">

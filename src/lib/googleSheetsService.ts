@@ -1,5 +1,7 @@
 import type { Athlete, Ski, TeamProfile, Tester, TestResult, TestSession } from '../../types';
 import { DEFAULT_WAX_INVENTORY } from '../../db';
+import { buildOverviewRequests, buildTabFormatRequests, OVERVIEW_TAB } from './sheetLayout';
+import { isSame, mergeWorkspace, type WorkspaceData } from './workspaceMerge';
 
 export const SHEET_TABS = {
   CONFIG: 'GodGlid_Config',
@@ -71,6 +73,26 @@ const SESSION_HEADERS = [
   'blind_code',
 ];
 
+const TAB_HEADERS: Record<string, string[]> = {
+  [SHEET_TABS.CONFIG]: CONFIG_HEADERS,
+  [SHEET_TABS.ATHLETES]: ATHLETE_HEADERS,
+  [SHEET_TABS.TESTERS]: TESTER_HEADERS,
+  [SHEET_TABS.SKIS]: SKI_HEADERS,
+  [SHEET_TABS.SESSIONS]: SESSION_HEADERS,
+};
+
+// Google's default is 26 columns, which is too few for the sessions tab
+const newTabProperties = (title: string) => ({
+  title,
+  gridProperties: { frozenRowCount: 1, rowCount: 1000, columnCount: TAB_HEADERS[title].length },
+});
+
+const lastColumn = (tab: string) => {
+  const index = TAB_HEADERS[tab].length - 1;
+  const letter = String.fromCharCode(65 + (index % 26));
+  return index < 26 ? letter : `A${letter}`;
+};
+
 const SHEETS_API_BASE = 'https://sheets.googleapis.com/v4/spreadsheets';
 
 export class SheetsAuthError extends Error {
@@ -115,7 +137,7 @@ export function getSpreadsheetUrl(spreadsheetId: string): string {
   return `https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit`;
 }
 
-async function sheetsFetch<T>(
+export async function sheetsFetch<T>(
   url: string,
   accessToken: string,
   init: RequestInit = {}
@@ -134,6 +156,9 @@ async function sheetsFetch<T>(
 
   if (resp.status === 401) {
     throw new SheetsAuthError('Your Google Sheets access token expired. Click Reconnect to continue.', 401);
+  }
+  if (resp.status === 404) {
+    throw new SheetsAuthError('GodGlid does not have access to this Google Sheet. Choose it again.', 404);
   }
   if (resp.status === 403) {
     const body = await resp.json().catch(() => ({}));
@@ -273,13 +298,32 @@ function serializeSessions(sessions: TestSession[]): (string | number | boolean)
 
 function parseOptionalNumber(val: unknown): number | undefined {
   if (val === undefined || val === null || val === '') return undefined;
-  const n = Number(val);
+  // People type decimals with a comma directly in Norwegian sheets
+  const n = Number(typeof val === 'string' ? val.trim().replace(',', '.').replace('\u2212', '-') : val);
   return Number.isFinite(n) ? n : undefined;
 }
 
 function parseNullableNumber(val: unknown): number | null {
   const n = parseOptionalNumber(val);
   return n === undefined ? null : n;
+}
+
+// Two people can add the same pair at the same moment; the first row counts
+function uniqueById<T extends { id: string }>(records: T[]): T[] {
+  const seen = new Set<string>();
+  return records.filter((r) => !seen.has(r.id) && seen.add(r.id));
+}
+
+function cellText(val: unknown): string {
+  return val === undefined || val === null ? '' : String(val).trim();
+}
+
+// Unformatted date cells arrive as days since 1899-12-30 when someone typed the date in the sheet
+function parseDateCell(val: unknown): string {
+  if (typeof val === 'number') {
+    return new Date(Date.UTC(1899, 11, 30) + Math.floor(val) * 86400000).toISOString().slice(0, 10);
+  }
+  return cellText(val);
 }
 
 function parseBool(val: unknown, fallback = false): boolean {
@@ -297,6 +341,7 @@ export async function createGodGlidSpreadsheet(
   accessToken: string,
   params: {
     teamName: string;
+    teamProfile?: TeamProfile;
     athletes: Athlete[];
     testers: Tester[];
     skis: Ski[];
@@ -312,17 +357,18 @@ export async function createGodGlidSpreadsheet(
     body: JSON.stringify({
       properties: { title },
       sheets: ALL_GODGLID_TABS.map((tabTitle) => ({
-        properties: { title: tabTitle, gridProperties: { frozenRowCount: 1 } },
+        properties: newTabProperties(tabTitle),
       })),
     }),
   });
 
   const spreadsheetId = created.spreadsheetId;
   const team: TeamProfile = {
+    ...params.teamProfile,
     id: spreadsheetId,
     name: params.teamName.trim() || 'Nordic Service Team',
     created_at: new Date().toISOString(),
-    waxInventory: DEFAULT_WAX_INVENTORY,
+    waxInventory: params.teamProfile?.waxInventory || DEFAULT_WAX_INVENTORY,
   };
 
   await syncFullWorkspaceToSheet(accessToken, spreadsheetId, {
@@ -332,6 +378,8 @@ export async function createGodGlidSpreadsheet(
     skis: params.skis,
     sessions: params.sessions,
   });
+  await formatTabs(accessToken, spreadsheetId, ALL_GODGLID_TABS);
+  await writeOverview(accessToken, spreadsheetId, params.skis, params.sessions);
 
   return {
     spreadsheetId,
@@ -361,7 +409,7 @@ export async function initializeGodGlidTabs(
       body: JSON.stringify({
         requests: missingTabs.map((title) => ({
           addSheet: {
-            properties: { title, gridProperties: { frozenRowCount: 1 } },
+            properties: newTabProperties(title),
           },
         })),
       }),
@@ -402,6 +450,7 @@ export async function initializeGodGlidTabs(
       }
     );
   }
+  await formatTabs(accessToken, spreadsheetId, missingTabs);
 }
 
 // --- READ FULL WORKSPACE ---
@@ -417,22 +466,26 @@ export async function loadWorkspaceFromSheet(
   }
 
   const rangeParams = ALL_GODGLID_TABS.map(
-    (t) => `ranges=${encodeURIComponent(`'${t}'!A1:AD5000`)}`
+    (t) => `ranges=${encodeURIComponent(`'${t}'!A:${lastColumn(t)}`)}`
   ).join('&');
 
   const batch = await sheetsFetch<{
-    valueRanges?: Array<{ range?: string; values?: string[][] }>;
+    valueRanges?: Array<{ range?: string; values?: unknown[][] }>;
   }>(
-    `${SHEETS_API_BASE}/${encodeURIComponent(spreadsheetId)}/values:batchGet?${rangeParams}`,
+    `${SHEETS_API_BASE}/${encodeURIComponent(spreadsheetId)}/values:batchGet?valueRenderOption=UNFORMATTED_VALUE&${rangeParams}`,
     accessToken
   );
 
   const ranges = batch.valueRanges || [];
-  const configRows = ranges[0]?.values || [];
-  const athleteRows = ranges[1]?.values || [];
-  const testerRows = ranges[2]?.values || [];
-  const skiRows = ranges[3]?.values || [];
-  const sessionRows = ranges[4]?.values || [];
+  const textRows = (index: number, dateColumns: number[]): string[][] =>
+    (ranges[index]?.values || []).map((row) =>
+      row.map((cell, col) => (dateColumns.includes(col) ? parseDateCell(cell) : cellText(cell)))
+    );
+  const configRows = textRows(0, []);
+  const athleteRows = textRows(1, []);
+  const testerRows = textRows(2, []);
+  const skiRows = textRows(3, [14, 15]);
+  const sessionRows = textRows(4, [1]);
 
   // Parse Config
   const configMap: Record<string, string> = {};
@@ -603,93 +656,67 @@ export async function loadWorkspaceFromSheet(
     title: info.title,
     url: info.url,
     teamProfile,
-    athletes,
-    testers,
-    skis,
+    athletes: uniqueById(athletes),
+    testers: uniqueById(testers),
+    skis: uniqueById(skis),
     sessions,
   };
 }
 
+// --- LAYOUT & OVERVIEW ---
+async function fetchSheetIds(accessToken: string, spreadsheetId: string): Promise<Map<string, number>> {
+  const meta = await sheetsFetch<{
+    sheets?: Array<{ properties?: { sheetId?: number; title?: string } }>;
+  }>(
+    `${SHEETS_API_BASE}/${encodeURIComponent(spreadsheetId)}?fields=sheets.properties(sheetId,title)`,
+    accessToken
+  );
+  return new Map(
+    (meta.sheets || []).map((s) => [s.properties?.title || '', s.properties?.sheetId ?? 0])
+  );
+}
+
+async function applyLayout(
+  accessToken: string,
+  spreadsheetId: string,
+  build: (sheetIds: Map<string, number>) => unknown[]
+): Promise<void> {
+  try {
+    const requests = build(await fetchSheetIds(accessToken, spreadsheetId));
+    if (requests.length === 0) return;
+    await sheetsFetch(
+      `${SHEETS_API_BASE}/${encodeURIComponent(spreadsheetId)}:batchUpdate`,
+      accessToken,
+      { method: 'POST', body: JSON.stringify({ requests }) }
+    );
+  } catch (err) {
+    // The test data is already stored; looks and the overview must never make a save fail
+    console.warn('Could not update the sheet layout:', err);
+  }
+}
+
+const formatTabs = (accessToken: string, spreadsheetId: string, tabs: string[]) =>
+  applyLayout(accessToken, spreadsheetId, (sheetIds) =>
+    tabs.flatMap((tab) => {
+      const sheetId = sheetIds.get(tab);
+      return sheetId === undefined ? [] : buildTabFormatRequests(sheetId, TAB_HEADERS[tab]);
+    })
+  );
+
+const writeOverview = (accessToken: string, spreadsheetId: string, skis: Ski[], sessions: TestSession[]) =>
+  applyLayout(accessToken, spreadsheetId, (sheetIds) =>
+    buildOverviewRequests(
+      sheetIds.get(OVERVIEW_TAB),
+      Math.max(0, ...sheetIds.values()) + 1,
+      skis,
+      sessions
+    )
+  );
+
 // --- TAB WRITE HELPERS ---
-async function replaceTabValues(
-  accessToken: string,
-  spreadsheetId: string,
-  tabName: string,
-  values: (string | number | boolean)[][]
-): Promise<void> {
-  const clearRange = encodeURIComponent(`'${tabName}'!A1:AD5000`);
-  await sheetsFetch(
-    `${SHEETS_API_BASE}/${encodeURIComponent(spreadsheetId)}/values/${clearRange}:clear`,
-    accessToken,
-    { method: 'POST', body: JSON.stringify({}) }
-  );
+type CellRow = (string | number | boolean)[];
 
-  const writeRange = encodeURIComponent(`'${tabName}'!A1`);
-  await sheetsFetch(
-    `${SHEETS_API_BASE}/${encodeURIComponent(spreadsheetId)}/values/${writeRange}?valueInputOption=RAW`,
-    accessToken,
-    {
-      method: 'PUT',
-      body: JSON.stringify({ range: `'${tabName}'!A1`, majorDimension: 'ROWS', values }),
-    }
-  );
-}
-
-export async function writeConfigTab(
-  accessToken: string,
-  spreadsheetId: string,
-  team: TeamProfile
-): Promise<void> {
-  await replaceTabValues(accessToken, spreadsheetId, SHEET_TABS.CONFIG, serializeConfig(team));
-}
-
-export async function writeAthletesTab(
-  accessToken: string,
-  spreadsheetId: string,
-  athletes: Athlete[]
-): Promise<void> {
-  await replaceTabValues(
-    accessToken,
-    spreadsheetId,
-    SHEET_TABS.ATHLETES,
-    serializeAthletes(athletes)
-  );
-}
-
-export async function writeTestersTab(
-  accessToken: string,
-  spreadsheetId: string,
-  testers: Tester[]
-): Promise<void> {
-  await replaceTabValues(
-    accessToken,
-    spreadsheetId,
-    SHEET_TABS.TESTERS,
-    serializeTesters(testers)
-  );
-}
-
-export async function writeSkisTab(
-  accessToken: string,
-  spreadsheetId: string,
-  skis: Ski[]
-): Promise<void> {
-  await replaceTabValues(accessToken, spreadsheetId, SHEET_TABS.SKIS, serializeSkis(skis));
-}
-
-export async function writeSessionsTab(
-  accessToken: string,
-  spreadsheetId: string,
-  sessions: TestSession[]
-): Promise<void> {
-  await replaceTabValues(
-    accessToken,
-    spreadsheetId,
-    SHEET_TABS.SESSIONS,
-    serializeSessions(sessions)
-  );
-}
-
+/** Writes whole tabs in one atomic request: old rows are blanked by the same call, never before it. */
 export async function syncSelectedTabsToSheet(
   accessToken: string,
   spreadsheetId: string,
@@ -702,49 +729,156 @@ export async function syncSelectedTabsToSheet(
     sessions: TestSession[];
   }
 ): Promise<void> {
-  const clearRanges: string[] = [];
-  const data: Array<{ range: string; values: (string | number | boolean)[][] }> = [];
+  if (tabs.size === 0) return;
+  const spreadsheetUrl = `${SHEETS_API_BASE}/${encodeURIComponent(spreadsheetId)}`;
 
-  if (tabs.has('CONFIG')) {
-    clearRanges.push(`'${SHEET_TABS.CONFIG}'!A1:AD5000`);
-    data.push({ range: `'${SHEET_TABS.CONFIG}'!A1`, values: serializeConfig(payload.team) });
-  }
-  if (tabs.has('ATHLETES')) {
-    clearRanges.push(`'${SHEET_TABS.ATHLETES}'!A1:AD5000`);
-    data.push({ range: `'${SHEET_TABS.ATHLETES}'!A1`, values: serializeAthletes(payload.athletes) });
-  }
-  if (tabs.has('TESTERS')) {
-    clearRanges.push(`'${SHEET_TABS.TESTERS}'!A1:AD5000`);
-    data.push({ range: `'${SHEET_TABS.TESTERS}'!A1`, values: serializeTesters(payload.testers) });
-  }
-  if (tabs.has('SKIS')) {
-    clearRanges.push(`'${SHEET_TABS.SKIS}'!A1:AD5000`);
-    data.push({ range: `'${SHEET_TABS.SKIS}'!A1`, values: serializeSkis(payload.skis) });
-  }
-  if (tabs.has('SESSIONS')) {
-    clearRanges.push(`'${SHEET_TABS.SESSIONS}'!A1:AD5000`);
-    data.push({ range: `'${SHEET_TABS.SESSIONS}'!A1`, values: serializeSessions(payload.sessions) });
-  }
+  const rowsByTab = new Map<string, CellRow[]>();
+  if (tabs.has('CONFIG')) rowsByTab.set(SHEET_TABS.CONFIG, serializeConfig(payload.team));
+  if (tabs.has('ATHLETES')) rowsByTab.set(SHEET_TABS.ATHLETES, serializeAthletes(payload.athletes));
+  if (tabs.has('TESTERS')) rowsByTab.set(SHEET_TABS.TESTERS, serializeTesters(payload.testers));
+  if (tabs.has('SKIS')) rowsByTab.set(SHEET_TABS.SKIS, serializeSkis(payload.skis));
+  if (tabs.has('SESSIONS')) rowsByTab.set(SHEET_TABS.SESSIONS, serializeSessions(payload.sessions));
 
-  if (clearRanges.length === 0) return;
+  const tabNames = Array.from(rowsByTab.keys());
+  const rangeParams = tabNames.map((t) => `ranges=${encodeURIComponent(`'${t}'!A:A`)}`).join('&');
+  const [current, meta] = await Promise.all([
+    sheetsFetch<{ valueRanges?: Array<{ values?: unknown[][] }> }>(
+      `${spreadsheetUrl}/values:batchGet?${rangeParams}`,
+      accessToken
+    ),
+    sheetsFetch<{
+      sheets?: Array<{
+        properties?: { sheetId?: number; title?: string; gridProperties?: { rowCount?: number; columnCount?: number } };
+      }>;
+    }>(
+      `${spreadsheetUrl}?fields=sheets.properties(sheetId,title,gridProperties(rowCount,columnCount))`,
+      accessToken
+    ),
+  ]);
 
-  await sheetsFetch(
-    `${SHEETS_API_BASE}/${encodeURIComponent(spreadsheetId)}/values:batchClear`,
-    accessToken,
-    {
-      method: 'POST',
-      body: JSON.stringify({ ranges: clearRanges }),
+  const growRequests: unknown[] = [];
+  const data = tabNames.map((tabName, index) => {
+    const rows = rowsByTab.get(tabName)!;
+    const width = rows[0].length;
+    const usedRows = current.valueRanges?.[index]?.values?.length || 0;
+    const blankRows = Array.from({ length: Math.max(0, usedRows - rows.length) }, () =>
+      Array<string>(width).fill('')
+    );
+    const props = (meta.sheets || []).find((s) => s.properties?.title === tabName)?.properties;
+    const gridRows = props?.gridProperties?.rowCount;
+    if (props?.sheetId !== undefined && gridRows !== undefined && rows.length > gridRows) {
+      growRequests.push({
+        appendDimension: {
+          sheetId: props.sheetId,
+          dimension: 'ROWS',
+          length: rows.length - gridRows + 500,
+        },
+      });
     }
-  );
-
-  await sheetsFetch(
-    `${SHEETS_API_BASE}/${encodeURIComponent(spreadsheetId)}/values:batchUpdate`,
-    accessToken,
-    {
-      method: 'POST',
-      body: JSON.stringify({ valueInputOption: 'RAW', data }),
+    const gridColumns = props?.gridProperties?.columnCount;
+    if (props?.sheetId !== undefined && gridColumns !== undefined && width > gridColumns) {
+      growRequests.push({
+        appendDimension: {
+          sheetId: props.sheetId,
+          dimension: 'COLUMNS',
+          length: width - gridColumns,
+        },
+      });
     }
+    return { range: `'${tabName}'!A1`, values: [...rows, ...blankRows] };
+  });
+
+  if (growRequests.length > 0) {
+    await sheetsFetch(`${spreadsheetUrl}:batchUpdate`, accessToken, {
+      method: 'POST',
+      body: JSON.stringify({ requests: growRequests }),
+    });
+  }
+
+  await sheetsFetch(`${spreadsheetUrl}/values:batchUpdate`, accessToken, {
+    method: 'POST',
+    body: JSON.stringify({ valueInputOption: 'RAW', data }),
+  });
+}
+
+/** The added records when nothing else changed, or null when existing rows must be rewritten. */
+function onlyAdditions<T extends { id: string }>(remote: T[], merged: T[]): T[] | null {
+  const mergedById = new Map(merged.map((r) => [r.id, r]));
+  const unchanged = remote.every((r) => mergedById.has(r.id) && isSame(r, mergedById.get(r.id)));
+  if (!unchanged) return null;
+  const remoteIds = new Set(remote.map((r) => r.id));
+  return merged.filter((r) => !remoteIds.has(r.id));
+}
+
+async function appendRows(
+  accessToken: string,
+  spreadsheetId: string,
+  tabName: string,
+  rows: CellRow[]
+): Promise<void> {
+  if (rows.length === 0) return;
+  await sheetsFetch(
+    `${SHEETS_API_BASE}/${encodeURIComponent(spreadsheetId)}/values/${encodeURIComponent(
+      `'${tabName}'!A1`
+    )}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`,
+    accessToken,
+    { method: 'POST', body: JSON.stringify({ values: rows }) }
   );
+}
+
+/**
+ * Reads the sheet, applies this device's changes on top of teammates' rows, then writes.
+ * New records are appended, so two people saving tests at the same moment cannot erase each other.
+ */
+export async function mergeAndSyncToSheet(
+  accessToken: string,
+  spreadsheetId: string,
+  tabs: Set<'CONFIG' | 'ATHLETES' | 'TESTERS' | 'SKIS' | 'SESSIONS'>,
+  base: WorkspaceData | null,
+  local: WorkspaceData
+): Promise<{ merged: WorkspaceData; conflicts: string[]; title: string }> {
+  const remote = await loadWorkspaceFromSheet(accessToken, spreadsheetId);
+  const { merged, conflicts } = mergeWorkspace(base, local, remote);
+  const additions = {
+    ATHLETES: onlyAdditions(remote.athletes, merged.athletes),
+    TESTERS: onlyAdditions(remote.testers, merged.testers),
+    SKIS: onlyAdditions(remote.skis, merged.skis),
+    SESSIONS: onlyAdditions(remote.sessions, merged.sessions),
+  };
+  const rewrite = new Set(
+    Array.from(tabs).filter((tab) =>
+      tab === 'CONFIG' ? !isSame(remote.teamProfile, merged.teamProfile) : additions[tab] === null
+    )
+  );
+  await syncSelectedTabsToSheet(accessToken, spreadsheetId, rewrite, {
+    team: merged.teamProfile,
+    athletes: merged.athletes,
+    testers: merged.testers,
+    skis: merged.skis,
+    sessions: merged.sessions,
+  });
+
+  // Each serializer puts the header first; appended rows go without it
+  const append = (tabName: string, rows: CellRow[]) =>
+    appendRows(accessToken, spreadsheetId, tabName, rows.slice(1));
+  if (tabs.has('ATHLETES') && additions.ATHLETES) {
+    await append(SHEET_TABS.ATHLETES, serializeAthletes(additions.ATHLETES));
+  }
+  if (tabs.has('TESTERS') && additions.TESTERS) {
+    await append(SHEET_TABS.TESTERS, serializeTesters(additions.TESTERS));
+  }
+  if (tabs.has('SKIS') && additions.SKIS) {
+    await append(SHEET_TABS.SKIS, serializeSkis(additions.SKIS));
+  }
+  if (tabs.has('SESSIONS') && additions.SESSIONS) {
+    await append(SHEET_TABS.SESSIONS, serializeSessions(additions.SESSIONS));
+  }
+
+  // Re-read so this device holds exactly what the sheet stores; the next merge compares against it
+  const stored = await loadWorkspaceFromSheet(accessToken, spreadsheetId).catch(() => null);
+  const result = stored || merged;
+  await writeOverview(accessToken, spreadsheetId, result.skis, result.sessions);
+  return { merged: result, conflicts, title: remote.title };
 }
 
 export async function syncFullWorkspaceToSheet(

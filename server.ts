@@ -42,7 +42,7 @@ const SHEET_SCAN_SCHEMA = {
               type: 'object',
               properties: {
                 rank: { type: 'integer', description: '1-based rank or finish position.' },
-                ski_id: { type: 'string', description: 'Ski sticker number (e.g. 12, 102) for Fleet tests.' },
+                ski_id: { type: 'string', description: 'Ski sticker number (e.g. 12, 14) for Fleet tests.' },
                 bib: { type: 'string', description: 'Series or bib number (1-3 digits) for Product tests.' },
                 product_name: { type: 'string', description: 'Wax, topping, or hand structure text description.' },
                 diff_cm: { type: 'number', description: 'Gap behind winner in centimeters (0 for winner).' },
@@ -103,14 +103,14 @@ Extract:
 2. tables: ALL distinct test tables found on the sheet. For each row:
    - rank: integer finish position (1, 2, 3...)
    - bib: short series/bib number (e.g. "1", "21", "104")
-   - product_name: exact text product name (e.g. "Swix TSP10", "Rode RXL", "Linear 1mm"). Never put the bib number in product_name.
+   - product_name: exact text product name (e.g. "Topping A", "Linear 1mm"). Never put the bib number in product_name.
    - diff_cm: numeric gap behind winner in cm (0 for rank 1).`
           : `Analyze these Nordic ski fleet glide/kick test sheets.
 Extract:
 1. header: location, date (YYYY-MM-DD), air_temp (°C), snow_temp (°C), humidity (%).
 2. tables: array with category "Fleet" and rows containing:
    - rank: integer finish position (1, 2, 3...)
-   - ski_id: ski sticker identifier (e.g. "12", "14", "15")
+   - ski_id: ski sticker identifier (e.g. "12", "14", "K3")
    - diff_cm: numeric gap behind winner in cm (0 for rank 1; convert meters to cm if marked in meters).`;
 
       contentBlocks.push({ type: 'text', text: prompt });

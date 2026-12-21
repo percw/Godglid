@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   LayoutDashboard,
   Target,
@@ -69,20 +69,35 @@ import {
 import {
   getSpreadsheetUrl,
   loadWorkspaceFromSheet,
+  mergeAndSyncToSheet,
   SHEET_TABS,
   SheetsAuthError,
-  syncSelectedTabsToSheet,
 } from './src/lib/googleSheetsService';
 import {
   clearOfflineQueue,
   getTouchedTabs,
   loadOfflineQueue,
   loadOfflineSnapshot,
+  loadSyncBase,
   OfflineQueueItem,
   saveOfflineQueue,
   saveOfflineSnapshot,
+  saveSyncBase,
   SheetTabKey,
 } from './src/lib/offlineQueue';
+import {
+  addMissingRecords,
+  clearInviteFromUrl,
+  findOrCreateSheet,
+  readInvitedSheetId,
+} from './src/lib/autoSetup';
+import { mergeWorkspace, WorkspaceData } from './src/lib/workspaceMerge';
+import {
+  clearLocalWorkspace,
+  createLocalWorkspace,
+  loadLocalWorkspace,
+  saveLocalWorkspace,
+} from './src/lib/localWorkspace';
 import { LanguageToggle, useI18n } from './src/lib/i18n';
 import {
   deleteOwnCommunityTest,
@@ -126,6 +141,7 @@ type ActiveTab =
 type BackendPreference = 'sheets' | 'firebase';
 
 const SHEET_ID_KEY = 'godglid_sheet_id_v1';
+const SHEET_OWNER_KEY = 'godglid_sheet_owner_v1';
 const SHEET_TITLE_KEY = 'godglid_sheet_title_v1';
 const BACKEND_PREF_KEY = 'godglid_backend_pref_v1';
 
@@ -163,6 +179,9 @@ const App: React.FC = () => {
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [isDemoMode, setIsDemoMode] = useState(false);
+  // True when the account-free mode holds the user's own data instead of the sample data
+  const [isOwnLocalData, setIsOwnLocalData] = useState(false);
+  const [localWorkspace, setLocalWorkspace] = useState<WorkspaceData | null>(loadLocalWorkspace);
 
   const [backendPref, setBackendPref] = useState<BackendPreference>(() => {
     try {
@@ -190,6 +209,12 @@ const App: React.FC = () => {
   const [sheetLoaded, setSheetLoaded] = useState(false);
   const [sheetLoading, setSheetLoading] = useState(false);
   const [sheetSyncing, setSheetSyncing] = useState(false);
+  const syncingRef = useRef(false);
+  const syncFailuresRef = useRef(0);
+  const [autoSetup, setAutoSetup] = useState<'idle' | 'running' | 'failed'>('idle');
+  const [autoSetupError, setAutoSetupError] = useState<string | null>(null);
+  const [addLocalToSheet, setAddLocalToSheet] = useState(false);
+  const [invitedSheetId, setInvitedSheetId] = useState<string | null>(readInvitedSheetId);
   const [sheetLastSynced, setSheetLastSynced] = useState<string | null>(null);
   const [sheetsAuthExpired, setSheetsAuthExpired] = useState(false);
   const [showSheetSwitcher, setShowSheetSwitcher] = useState(false);
@@ -213,6 +238,13 @@ const App: React.FC = () => {
   const [testers, setTesters] = useState<Tester[]>([]);
   const [skis, setSkis] = useState<Ski[]>([]);
   const [sessions, setSessions] = useState<TestSession[]>([]);
+
+  // Latest workspace and queue, so several edits in the same tick build on each other
+  const workspaceRef = useRef<WorkspaceData | null>(null);
+  workspaceRef.current = teamProfile
+    ? { teamProfile, athletes, testers, skis, sessions }
+    : null;
+  const queueRef = useRef<OfflineQueueItem[]>(offlineQueue);
 
   // Navigation & Modal UI State
   const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard');
@@ -254,6 +286,11 @@ const App: React.FC = () => {
     onConfirm?: () => void;
   }>({ isOpen: false, type: 'info', title: '', message: '' });
 
+  const [communityWanted, setCommunityWanted] = useState(false);
+  useEffect(() => {
+    if (activeTab === 'community' || publishModalSessionId !== undefined) setCommunityWanted(true);
+  }, [activeTab, publishModalSessionId]);
+
   const refreshCommunityData = useCallback(async (uid: string | null) => {
     if (!uid) {
       setCommunityContributor(null);
@@ -288,13 +325,14 @@ const App: React.FC = () => {
 
   useEffect(() => {
     if (user?.uid && !isDemoMode) {
-      refreshCommunityData(user.uid);
+      // Reads count against the shared free Firestore quota, so wait until someone looks
+      if (communityWanted) refreshCommunityData(user.uid);
     } else {
       setCommunityContributor(null);
       setCommunityTeasers([]);
       setCommunityTests([]);
     }
-  }, [user?.uid, isDemoMode, refreshCommunityData]);
+  }, [user?.uid, isDemoMode, communityWanted, refreshCommunityData]);
 
   // Track browser online / offline connectivity for cold-weather stadium use
   useEffect(() => {
@@ -310,7 +348,8 @@ const App: React.FC = () => {
 
   // Keep offlineQueue synced when connectedSheetId changes
   useEffect(() => {
-    setOfflineQueue(loadOfflineQueue(connectedSheetId));
+    queueRef.current = loadOfflineQueue(connectedSheetId);
+    setOfflineQueue(queueRef.current);
   }, [connectedSheetId]);
 
   // Verify Firestore reachability once on boot
@@ -371,6 +410,10 @@ const App: React.FC = () => {
       setSheetsAuthExpired(false);
       try {
         const data = await loadWorkspaceFromSheet(token, spreadsheetId);
+        // Something was logged while the sheet was loading: keep it, the next sync merges both
+        if (!forceOverwriteDrafts && cachedSnap && loadOfflineQueue(spreadsheetId).length > 0) {
+          return true;
+        }
         setTeamProfile(data.teamProfile);
         setMembers([]);
         setAthletes(data.athletes);
@@ -385,8 +428,16 @@ const App: React.FC = () => {
         );
         if (forceOverwriteDrafts) {
           clearOfflineQueue(spreadsheetId);
+          queueRef.current = [];
           setOfflineQueue([]);
         }
+        saveSyncBase(spreadsheetId, {
+          teamProfile: data.teamProfile,
+          athletes: data.athletes,
+          testers: data.testers,
+          skis: data.skis,
+          sessions: data.sessions,
+        });
         saveOfflineSnapshot({
           spreadsheetId: data.spreadsheetId,
           title: data.title,
@@ -410,6 +461,19 @@ const App: React.FC = () => {
           setSheetsToken(null);
           setSheetsAuthExpired(true);
         } else if (cachedSnap) {
+          if (err instanceof SheetsAuthError) {
+            setFeedback({
+              isOpen: true,
+              type: 'warning',
+              title: lang === 'no' ? 'Velg Google-arket på nytt' : 'Choose your Google Sheet again',
+              message:
+                lang === 'no'
+                  ? 'GodGlid har ikke tilgang til arket. Du ser kopien som er lagret på denne enheten.'
+                  : 'GodGlid does not have access to the sheet. You are seeing the copy stored on this device.',
+              confirmLabel: lang === 'no' ? 'Velg ark' : 'Choose sheet',
+              onConfirm: () => setShowSheetSwitcher(true),
+            });
+          }
           setTeamProfile(cachedSnap.teamProfile);
           setAthletes(cachedSnap.athletes);
           setTesters(cachedSnap.testers);
@@ -429,7 +493,7 @@ const App: React.FC = () => {
         setSheetLoading(false);
       }
     },
-    [sheetsToken]
+    [sheetsToken, lang]
   );
 
   // Firebase Auth listener (clears in-memory access token when signed out)
@@ -439,6 +503,20 @@ const App: React.FC = () => {
       setAuthReady(true);
 
       if (firebaseUser) {
+        try {
+          const owner = localStorage.getItem(SHEET_OWNER_KEY);
+          if (owner && owner !== firebaseUser.uid) {
+            // Another account on a shared device must not open the previous person's sheet
+            localStorage.removeItem(SHEET_ID_KEY);
+            localStorage.removeItem(SHEET_TITLE_KEY);
+            setConnectedSheetId(null);
+            setConnectedSheetTitle(null);
+            setSheetLoaded(false);
+          }
+          localStorage.setItem(SHEET_OWNER_KEY, firebaseUser.uid);
+        } catch {
+          // Storage is blocked, so no earlier sheet is remembered either
+        }
         setIsDemoMode(false);
         const memToken = getSheetsAccessToken();
         if (memToken) {
@@ -478,7 +556,7 @@ const App: React.FC = () => {
       !sheetLoaded &&
       !sheetLoading &&
       !showSheetSwitcher &&
-      (sheetsToken || !isOnline || offlineQueue.length > 0)
+      (sheetsToken || loadOfflineSnapshot(connectedSheetId))
     ) {
       fetchFromGoogleSheet(connectedSheetId, sheetsToken);
     }
@@ -523,6 +601,7 @@ const App: React.FC = () => {
   const enterDemoMode = () => {
     setAuthError(null);
     setIsDemoMode(true);
+    setIsOwnLocalData(false);
     try {
       const savedTeam = localStorage.getItem(STORAGE_KEYS.TEAM);
       const savedAthletes = localStorage.getItem(STORAGE_KEYS.ATHLETES);
@@ -545,11 +624,29 @@ const App: React.FC = () => {
     }
   };
 
+  const applyWorkspace = (data: WorkspaceData) => {
+    setTeamProfile(data.teamProfile);
+    setMembers([]);
+    setAthletes(data.athletes);
+    setTesters(data.testers);
+    setSkis(data.skis);
+    setSessions(data.sessions);
+  };
+
+  const enterOwnLocalWorkspace = () => {
+    const workspace = localWorkspace || createLocalWorkspace(lang);
+    setAuthError(null);
+    applyWorkspace(workspace);
+    setIsOwnLocalData(true);
+    setIsDemoMode(true);
+    setActiveTab(workspace.sessions.length > 0 ? 'dashboard' : 'input');
+  };
+
   const handleGoogleSignIn = async (): Promise<string | null> => {
     setAuthLoading(true);
     setAuthError(null);
     try {
-      const { accessToken } = await signInWithGoogleWorkspace();
+      const { accessToken } = await signInWithGoogleWorkspace(user?.email);
       if (accessToken) {
         setSheetsToken(accessToken);
         setSheetsAuthExpired(false);
@@ -594,6 +691,17 @@ const App: React.FC = () => {
     isDemoMode || !user ? 'demo' : backendPref;
   const waxInventory = teamProfile?.waxInventory || DEFAULT_WAX_INVENTORY;
 
+  const showStorageFullWarning = () =>
+    setFeedback({
+      isOpen: true,
+      type: 'error',
+      title: lang === 'no' ? 'Ikke lagret på enheten' : 'Not saved on this device',
+      message:
+        lang === 'no'
+          ? 'Nettleseren har ikke plass til flere data. Ikke lukk siden før du har synkronisert til Google-arket eller eksportert en sikkerhetskopi.'
+          : 'The browser has no room for more data. Keep this page open until you have synced to your Google Sheet or exported a backup.',
+    });
+
   // --- OFFLINE DRAFT QUEUE & ONE-CLICK BATCH SYNC TO GOOGLE SHEETS ---
   const stageSheetDraft = (
     tab: SheetTabKey | 'ALL',
@@ -607,12 +715,26 @@ const App: React.FC = () => {
     },
     destructive = false
   ) => {
-    const resolvedTeam =
-      nextState.teamProfile !== undefined ? nextState.teamProfile : teamProfile;
-    const resolvedAthletes = nextState.athletes ?? athletes;
-    const resolvedTesters = nextState.testers ?? testers;
-    const resolvedSkis = nextState.skis ?? skis;
-    const resolvedSessions = nextState.sessions ?? sessions;
+    const current: WorkspaceData = workspaceRef.current || {
+      teamProfile: {
+        id: connectedSheetId || 'local',
+        name: connectedSheetTitle || 'Team',
+        created_at: new Date().toISOString(),
+        waxInventory,
+      },
+      athletes,
+      testers,
+      skis,
+      sessions,
+    };
+    const next: WorkspaceData = {
+      teamProfile: nextState.teamProfile || current.teamProfile,
+      athletes: nextState.athletes ?? current.athletes,
+      testers: nextState.testers ?? current.testers,
+      skis: nextState.skis ?? current.skis,
+      sessions: nextState.sessions ?? current.sessions,
+    };
+    workspaceRef.current = next;
 
     if (nextState.teamProfile !== undefined) setTeamProfile(nextState.teamProfile);
     if (nextState.athletes) setAthletes(nextState.athletes);
@@ -622,20 +744,11 @@ const App: React.FC = () => {
 
     if (!connectedSheetId) return;
 
-    saveOfflineSnapshot({
+    const snapshotSaved = saveOfflineSnapshot({
       spreadsheetId: connectedSheetId,
       title: connectedSheetTitle || 'GodGlid Google Sheet',
       savedAt: new Date().toISOString(),
-      teamProfile: resolvedTeam || {
-        id: connectedSheetId,
-        name: connectedSheetTitle || 'Team',
-        created_at: new Date().toISOString(),
-        waxInventory,
-      },
-      athletes: resolvedAthletes,
-      testers: resolvedTesters,
-      skis: resolvedSkis,
-      sessions: resolvedSessions,
+      ...next,
     });
 
     const entry: OfflineQueueItem = {
@@ -645,106 +758,213 @@ const App: React.FC = () => {
       summary,
       destructive,
     };
-    const nextQueue = [...offlineQueue, entry];
-    setOfflineQueue(nextQueue);
-    saveOfflineQueue(connectedSheetId, nextQueue);
+    queueRef.current = [...queueRef.current, entry];
+    setOfflineQueue(queueRef.current);
+    const queueSaved = saveOfflineQueue(connectedSheetId, queueRef.current);
+    if (!snapshotSaved || !queueSaved) showStorageFullWarning();
   };
 
   // Explicit confirmation dialog before pushing the batched offline draft queue to Google Sheets
-  const handleSyncQueuedChangesToSheet = () => {
-    if (!connectedSheetId || offlineQueue.length === 0) return;
+  const syncToSheet = async (manual: boolean) => {
+    const local = workspaceRef.current;
+    if (!connectedSheetId || !local || queueRef.current.length === 0 || syncingRef.current) return;
+    const token = getSheetsAccessToken() ?? sheetsToken;
+    if (!token) {
+      setSheetsAuthExpired(true);
+      return;
+    }
 
-    const touched = getTouchedTabs(offlineQueue);
-    const tabNames = Array.from(touched).map((k) => SHEET_TABS[k]);
-    const hasDestructive = offlineQueue.some((q) => q.destructive);
-    const previewLines = offlineQueue
-      .slice(-6)
-      .map((q) => `• [${q.timestamp}] ${q.summary}`)
-      .join('\n');
-    const overflowNote =
-      offlineQueue.length > 6 ? `\n(+${offlineQueue.length - 6} earlier queued edits)` : '';
-
-    setFeedback({
-      isOpen: true,
-      type: hasDestructive ? 'warning' : 'info',
-      title:
-        lang === 'no'
-          ? `Synkroniser ${offlineQueue.length} endring(er) til Google Sheets?`
-          : `Sync ${offlineQueue.length} Queued Change(s) to Google Sheet?`,
-      message: `${
-        lang === 'no' ? 'Regneark' : 'Spreadsheet'
-      }: "${connectedSheetTitle || connectedSheetId}"\n${
-        lang === 'no' ? 'Faner som oppdateres' : 'Tabs to update'
-      }: ${tabNames.join(', ')}\n\n${previewLines}${overflowNote}`,
-      confirmLabel: lang === 'no' ? 'Bekreft & skriv til ark' : 'Confirm & Sync to Sheet',
-      onConfirm: async () => {
-        if (!navigator.onLine) {
-          setFeedback({
-            isOpen: true,
-            type: 'warning',
-            title: lang === 'no' ? 'Fortsatt frakoblet' : 'Still Offline',
-            message:
-              lang === 'no'
-                ? 'Endringene er trygt lagret lokalt. Trykk Synk igjen så snart du har dekning.'
-                : 'Your drafts remain safely saved locally. Tap Sync again once signal returns.',
-          });
-          return;
-        }
-        const token = getSheetsAccessToken() ?? sheetsToken;
-        if (!token) {
-          setSheetsAuthExpired(true);
-          return;
-        }
-
-        setSheetSyncing(true);
-        try {
-          await syncSelectedTabsToSheet(token, connectedSheetId, touched, {
-            team: teamProfile || {
-              id: connectedSheetId,
-              name: connectedSheetTitle || 'Team',
-              created_at: new Date().toISOString(),
-              waxInventory,
-            },
-            athletes,
-            testers,
-            skis,
-            sessions,
-          });
-          clearOfflineQueue(connectedSheetId);
-          setOfflineQueue([]);
-          setSheetLastSynced(
-            new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-          );
-          setFeedback({
-            isOpen: true,
-            type: 'success',
-            title: lang === 'no' ? 'Synkronisert til Google Sheets' : 'Synced to Google Sheet',
-            message:
-              lang === 'no'
-                ? `Oppdaterte ${tabNames.join(', ')} i "${connectedSheetTitle || 'Google-arket'}".`
-                : `Updated ${tabNames.join(', ')} in "${connectedSheetTitle || 'your Google Sheet'}".`,
-          });
-        } catch (err: any) {
-          if (err instanceof SheetsAuthError && err.status === 401) {
-            clearSheetsAccessToken();
-            setSheetsToken(null);
-            setSheetsAuthExpired(true);
-          } else {
-            setFeedback({
-              isOpen: true,
-              type: 'error',
-              title: 'Google Sheets Sync Failed',
-              message:
-                err?.message ||
-                'Could not write queued changes. Your local drafts are still preserved.',
-            });
-          }
-        } finally {
-          setSheetSyncing(false);
-        }
-      },
-    });
+    syncingRef.current = true;
+    setSheetSyncing(true);
+    try {
+      const sentIds = new Set(queueRef.current.map((q) => q.id));
+      const { merged, conflicts, title } = await mergeAndSyncToSheet(
+        token,
+        connectedSheetId,
+        getTouchedTabs(queueRef.current),
+        loadSyncBase(connectedSheetId),
+        local
+      );
+      // Edits made while the request was running stay queued on top of the synced rows
+      const remaining = queueRef.current.filter((q) => !sentIds.has(q.id));
+      const nextWorkspace =
+        remaining.length > 0 && workspaceRef.current
+          ? mergeWorkspace(local, workspaceRef.current, merged).merged
+          : {
+              teamProfile: merged.teamProfile,
+              athletes: merged.athletes,
+              testers: merged.testers,
+              skis: merged.skis,
+              sessions: merged.sessions,
+            };
+      workspaceRef.current = nextWorkspace;
+      applyWorkspace(nextWorkspace);
+      saveSyncBase(connectedSheetId, merged);
+      saveOfflineSnapshot({
+        spreadsheetId: connectedSheetId,
+        title,
+        savedAt: new Date().toISOString(),
+        ...nextWorkspace,
+      });
+      queueRef.current = remaining;
+      setOfflineQueue(remaining);
+      saveOfflineQueue(connectedSheetId, remaining);
+      const conflictNote =
+        conflicts.length === 0
+          ? ''
+          : lang === 'no'
+          ? `Endret både her og i arket: ${conflicts.slice(0, 8).join(', ')}. Din versjon ble beholdt, unntatt der du slettet noe en annen hadde endret.`
+          : `Changed both here and in the sheet: ${conflicts.slice(0, 8).join(', ')}. Your version was kept, except where you deleted something a teammate had edited.`;
+      setSheetLastSynced(
+        new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      );
+      syncFailuresRef.current = 0;
+      if (conflictNote) {
+        setFeedback({
+          isOpen: true,
+          type: 'info',
+          title: lang === 'no' ? 'Endret av flere samtidig' : 'Changed by several people',
+          message: conflictNote,
+        });
+      }
+    } catch (err: any) {
+      syncFailuresRef.current++;
+      if (err instanceof SheetsAuthError && err.status === 401) {
+        clearSheetsAccessToken();
+        setSheetsToken(null);
+        setSheetsAuthExpired(true);
+        syncFailuresRef.current = 0;
+      } else if (manual || (err instanceof SheetsAuthError && syncFailuresRef.current === 1)) {
+        setFeedback({
+          isOpen: true,
+          type: 'error',
+          title: lang === 'no' ? 'Kunne ikke synkronisere' : 'Could not sync',
+          message: `${
+            lang === 'no'
+              ? 'Endringene er lagret på denne enheten.'
+              : 'Your changes are saved on this device.'
+          } ${err?.message || ''}`.trim(),
+        });
+      }
+    } finally {
+      syncingRef.current = false;
+      setSheetSyncing(false);
+    }
   };
+
+  const handleSyncQueuedChangesToSheet = () => {
+    if (!navigator.onLine) {
+      setFeedback({
+        isOpen: true,
+        type: 'info',
+        title: lang === 'no' ? 'Ingen dekning' : 'No signal',
+        message:
+          lang === 'no'
+            ? 'Endringene er lagret på denne enheten og sendes når du har dekning.'
+            : 'Your changes are saved on this device and are sent when signal returns.',
+      });
+      return;
+    }
+    void syncToSheet(true);
+  };
+
+  // Send changes to the sheet a moment after the last edit; wait longer after each failure
+  useEffect(() => {
+    if (
+      activeBackendMode !== 'sheets' ||
+      !sheetLoaded ||
+      !sheetsToken ||
+      !isOnline ||
+      sheetSyncing ||
+      offlineQueue.length === 0
+    ) {
+      return;
+    }
+    const delay = Math.min(300_000, 1500 * 4 ** syncFailuresRef.current);
+    const timer = window.setTimeout(() => void syncToSheet(false), delay);
+    return () => window.clearTimeout(timer);
+  }, [activeBackendMode, sheetLoaded, sheetsToken, isOnline, sheetSyncing, offlineQueue]);
+
+  // Pick up teammates' tests when the app comes back into view, at most once a minute
+  const lastPullRef = useRef(Date.now());
+  useEffect(() => {
+    const onVisible = () => {
+      if (
+        document.visibilityState !== 'visible' ||
+        activeBackendMode !== 'sheets' ||
+        !connectedSheetId ||
+        !sheetLoaded ||
+        !getSheetsAccessToken() ||
+        !navigator.onLine ||
+        syncingRef.current ||
+        queueRef.current.length > 0 ||
+        Date.now() - lastPullRef.current < 60_000
+      ) {
+        return;
+      }
+      lastPullRef.current = Date.now();
+      void fetchFromGoogleSheet(connectedSheetId);
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [activeBackendMode, connectedSheetId, sheetLoaded, fetchFromGoogleSheet]);
+
+  // First sign-in: open the user's sheet or create it, with no setup screen
+  useEffect(() => {
+    if (
+      !user ||
+      !sheetsToken ||
+      backendPref !== 'sheets' ||
+      connectedSheetId ||
+      invitedSheetId ||
+      showSheetSwitcher ||
+      autoSetup !== 'idle'
+    ) {
+      return;
+    }
+    setAutoSetup('running');
+    const hasLocalRecords =
+      localWorkspace !== null && localWorkspace.sessions.length + localWorkspace.skis.length > 0;
+    const starter = hasLocalRecords ? localWorkspace : createLocalWorkspace(lang, user.displayName);
+    findOrCreateSheet(sheetsToken, starter)
+      .then(async (sheet) => {
+        if (hasLocalRecords) {
+          if (sheet.created) {
+            clearLocalWorkspace();
+            setLocalWorkspace(null);
+          } else {
+            setAddLocalToSheet(true);
+          }
+        }
+        setConnectedSheetId(sheet.spreadsheetId);
+        setConnectedSheetTitle(sheet.title);
+        await fetchFromGoogleSheet(sheet.spreadsheetId, sheetsToken);
+        setAutoSetup('idle');
+      })
+      .catch((err) => {
+        if (err instanceof SheetsAuthError && err.status === 401) {
+          clearSheetsAccessToken();
+          setSheetsToken(null);
+          setAutoSetup('idle');
+          return;
+        }
+        setAutoSetupError(err?.message || null);
+        setAutoSetup('failed');
+      });
+  }, [user, sheetsToken, backendPref, connectedSheetId, invitedSheetId, showSheetSwitcher, autoSetup]);
+
+  // Tests logged before sign-in join the sheet the user already had
+  useEffect(() => {
+    if (!addLocalToSheet || !sheetLoaded || !localWorkspace || !workspaceRef.current) return;
+    setAddLocalToSheet(false);
+    stageSheetDraft(
+      'ALL',
+      lang === 'no' ? 'La til tester fra denne enheten' : 'Added tests from this device',
+      addMissingRecords(workspaceRef.current, localWorkspace)
+    );
+    clearLocalWorkspace();
+    setLocalWorkspace(null);
+  }, [addLocalToSheet, sheetLoaded, localWorkspace]);
 
   const handlePullFromSheetWithGuard = () => {
     if (!connectedSheetId) return;
@@ -771,6 +991,8 @@ const App: React.FC = () => {
   };
 
   const persistDemo = (key: string, val: unknown) => {
+    // The user's own local data is saved as one workspace by the effect below
+    if (isOwnLocalData) return;
     try {
       localStorage.setItem(key, JSON.stringify(val));
     } catch {
@@ -778,10 +1000,17 @@ const App: React.FC = () => {
     }
   };
 
+  useEffect(() => {
+    if (!isDemoMode || !isOwnLocalData || !teamProfile) return;
+    const workspace = { teamProfile, athletes, testers, skis, sessions };
+    setLocalWorkspace(workspace);
+    if (!saveLocalWorkspace(workspace)) showStorageFullWarning();
+  }, [isDemoMode, isOwnLocalData, teamProfile, athletes, testers, skis, sessions]);
+
   // --- UNIFIED CRUD HANDLERS (GOOGLE SHEETS OFFLINE QUEUE / FIREBASE / DEMO) ---
   const handleSaveSession = async (newSession: TestSession) => {
     if (activeBackendMode === 'sheets') {
-      const next = [newSession, ...sessions];
+      const next = [newSession, ...(workspaceRef.current?.sessions || sessions)];
       stageSheetDraft(
         'SESSIONS',
         `Logged ${newSession.is_blind_test ? 'blind ' : ''}session "${newSession.location}" (${newSession.results.length} rows)`,
@@ -873,7 +1102,9 @@ const App: React.FC = () => {
     }
   };
 
-  const handleAddSkis = async (newSkis: Ski[]) => {
+  const handleAddSkis = async (candidates: Ski[]) => {
+    // The logger may only see one athlete's skis, so never overwrite a pair that already exists
+    const newSkis = candidates.filter((c) => !skis.some((s) => s.id === c.id));
     if (newSkis.length === 0) return;
     if (activeBackendMode === 'sheets') {
       const map = new Map<string, Ski>(skis.map((s) => [s.id, s]));
@@ -1159,6 +1390,8 @@ const App: React.FC = () => {
         theme={theme}
         onToggleTheme={toggleTheme}
         onStartDemo={enterDemoMode}
+        onStartLocal={enterOwnLocalWorkspace}
+        hasLocalData={Boolean(localWorkspace)}
         onGoogleSignIn={async () => {
           await handleGoogleSignIn();
         }}
@@ -1168,11 +1401,23 @@ const App: React.FC = () => {
     );
   }
 
+  if (user && autoSetup === 'running') {
+    return (
+      <div className="min-h-screen bg-[#F7F9FC] dark:bg-[#0B0F17] flex flex-col items-center justify-center gap-3 text-[#475569] dark:text-[#94A3B8]">
+        <Loader2 size={24} className="animate-spin text-[#059669] dark:text-[#10B981]" />
+        <span className="text-sm">
+          {lang === 'no' ? 'Gjør klar Google-arket ditt ...' : 'Preparing your Google Sheet ...'}
+        </span>
+      </div>
+    );
+  }
+
   // Gate 2A: Google Sheets Setup / Re-auth Screen (unless cached offline workspace is loaded!)
   const hasOfflineSheetCache = Boolean(connectedSheetId && loadOfflineSnapshot(connectedSheetId));
   if (
     user &&
     (showSheetSwitcher ||
+      invitedSheetId ||
       (backendPref === 'sheets' &&
         (!connectedSheetId || (!sheetsToken && !hasOfflineSheetCache) || !sheetLoaded)))
   ) {
@@ -1193,9 +1438,28 @@ const App: React.FC = () => {
         accessToken={sheetsToken}
         savedSpreadsheetId={connectedSheetId}
         savedSpreadsheetTitle={connectedSheetTitle}
+        localWorkspace={localWorkspace}
+        invitedSheetId={invitedSheetId}
+        setupError={autoSetupError}
+        onRetryAutoSetup={
+          autoSetup === 'failed'
+            ? () => {
+                setAutoSetupError(null);
+                setAutoSetup('idle');
+              }
+            : undefined
+        }
+        onLocalWorkspaceMoved={() => {
+          clearLocalWorkspace();
+          setLocalWorkspace(null);
+        }}
         onReconnectGoogle={handleGoogleSignIn}
         onConnectedSheet={async ({ spreadsheetId, title }) => {
           switchBackendPreference('sheets');
+          setAutoSetup('idle');
+          setAutoSetupError(null);
+          setInvitedSheetId(null);
+          clearInviteFromUrl();
           setConnectedSheetId(spreadsheetId);
           setConnectedSheetTitle(title);
           setShowSheetSwitcher(false);
@@ -1204,6 +1468,7 @@ const App: React.FC = () => {
         }}
         onUseFirebaseInstead={async () => {
           setShowSheetSwitcher(false);
+          setInvitedSheetId(null);
           switchBackendPreference('firebase');
           setProfileLoading(true);
           try {
@@ -1220,8 +1485,12 @@ const App: React.FC = () => {
         }}
         onSignOut={handleSignOutOrExit}
         onCancel={
-          showSheetSwitcher && (sheetLoaded || activeTeamId)
-            ? () => setShowSheetSwitcher(false)
+          (showSheetSwitcher || invitedSheetId) && (sheetLoaded || activeTeamId)
+            ? () => {
+                setShowSheetSwitcher(false);
+                setInvitedSheetId(null);
+                clearInviteFromUrl();
+              }
             : undefined
         }
       />
@@ -1472,7 +1741,7 @@ const App: React.FC = () => {
                 <>
                   <span>·</span>
                   <span className="inline-flex items-center gap-1 text-[#059669] dark:text-[#10B981] font-semibold">
-                    <Sparkles size={11} /> Demo
+                    <Sparkles size={11} /> {isOwnLocalData ? t('sync.localOnly') : 'Demo'}
                   </span>
                 </>
               )}

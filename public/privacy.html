@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="no">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Personvern / Privacy – GodGlid</title>
+    <style>
+      body { font: 16px/1.6 system-ui, sans-serif; max-width: 42rem; margin: 0 auto; padding: 2rem 1rem; color: #0e1726; background: #f7f9fc; }
+      a { color: #0052cc; }
+      @media (prefers-color-scheme: dark) { body { color: #f1f5f9; background: #0b0f17; } a { color: #00d2ff; } }
+    </style>
+  </head>
+  <body>
+    <p><a href="./">GodGlid</a> · <a href="#en">English</a></p>
+    <h1>Personvern</h1>
+    <h2>Uten konto</h2>
+    <p>Tester og ski lagres bare i nettleseren på enheten din. Sletter du nettleserdata, forsvinner de.</p>
+    <h2>Med Google-konto</h2>
+    <p>Innloggingen går gjennom Google Firebase, som lagrer navn, e-postadresse, profilbilde og bruker-ID. Appen får bare tilgang til ark den selv oppretter, og ark du velger. Den leser og skriver bare i disse. Tilgangsnøkkelen holdes i minnet mens siden er åpen og sendes bare til Google. En kopi av arket lagres i nettleseren, så appen virker uten dekning.</p>
+    <h2>Skylag</h2>
+    <p>Velger du skylag i stedet for Google-ark, lagres teamet, utøverne, skiene og testene i Google Firestore. Medlemmene i teamet kan lese dem.</p>
+    <h2>Åpent glidnettverk</h2>
+    <p>Ingenting deles før du selv publiserer en test. Da lagres alias, region, sted, dato, føre, resultater og bruker-ID i Google Firestore. Alle innloggede brukere kan se sted, dato, føre, alias og region. Brukere som selv har delt en test, kan se resultatene. Du kan slette dine egne delte tester i appen.</p>
+    <h2>Andre tjenester</h2>
+    <p>Henter du vær, sendes posisjonen eller arenaen til Open-Meteo. Skrifttyper hentes fra Google Fonts. Bruker du ChatGPT, Claude eller Gemini til å lese testark, gjelder vilkårene til den tjenesten.</p>
+    <h2>Google-data</h2>
+    <p>Data fra Google-kontoen din selges ikke, brukes ikke til reklame og brukes ikke til å trene KI-modeller.</p>
+    <h2>Kontakt og sletting</h2>
+    <p>Fjern tilgangen på <a href="https://myaccount.google.com/permissions">Google-kontoen din</a>. For andre spørsmål, opprett en sak på <a href="https://github.com/percw/Godglid/issues">GitHub</a>. Ikke skriv personopplysninger der, sakene er åpne for alle.</p>
+
+    <div lang="en" id="en">
+      <h1>Privacy</h1>
+      <h2>Without an account</h2>
+      <p>Tests and skis are stored only in the browser on your device. Clearing browser data removes them.</p>
+      <h2>With a Google account</h2>
+      <p>Sign-in uses Google Firebase, which stores your name, email address, profile picture and user ID. The app only gets access to spreadsheets it creates and spreadsheets you choose. It reads and writes only those. The access token is kept in memory while the page is open and is sent only to Google. A copy of the spreadsheet is kept in the browser so the app works without signal.</p>
+      <h2>Cloud teams</h2>
+      <p>If you choose a cloud team instead of a Google Sheet, the team, athletes, skis and tests are stored in Google Firestore. Members of the team can read them.</p>
+      <h2>Open Glide Network</h2>
+      <p>Nothing is shared until you publish a test. Your alias, region, venue, date, conditions, results and user ID are then stored in Google Firestore. All signed-in users can see venue, date, conditions, alias and region. Users who have shared a test can see the results. You can delete your own shared tests in the app.</p>
+      <h2>Other services</h2>
+      <p>Loading weather sends your position or the venue to Open-Meteo. Fonts are loaded from Google Fonts. If you use ChatGPT, Claude or Gemini to read a test sheet, that service's terms apply.</p>
+      <h2>Google data</h2>
+      <p>Data from your Google account is not sold, not used for advertising and not used to train AI models.</p>
+      <h2>Contact and deletion</h2>
+      <p>Remove access in <a href="https://myaccount.google.com/permissions">your Google Account</a>. For other questions, open an issue on <a href="https://github.com/percw/Godglid/issues">GitHub</a>. Issues are public, so leave out personal details.</p>
+    </div>
+  </body>
+</html>

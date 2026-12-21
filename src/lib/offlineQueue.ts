@@ -1,4 +1,5 @@
 import type { Athlete, Ski, TeamProfile, Tester, TestSession } from '../../types';
+import type { WorkspaceData } from './workspaceMerge';
 
 export type SheetTabKey = 'CONFIG' | 'ATHLETES' | 'TESTERS' | 'SKIS' | 'SESSIONS';
 
@@ -36,12 +37,13 @@ export function loadOfflineQueue(spreadsheetId: string | null): OfflineQueueItem
   }
 }
 
-export function saveOfflineQueue(spreadsheetId: string | null, items: OfflineQueueItem[]): void {
-  if (!spreadsheetId) return;
+export function saveOfflineQueue(spreadsheetId: string | null, items: OfflineQueueItem[]): boolean {
+  if (!spreadsheetId) return true;
   try {
     localStorage.setItem(`${QUEUE_STORAGE_KEY}_${spreadsheetId}`, JSON.stringify(items));
+    return true;
   } catch {
-    // ignore quota errors
+    return false;
   }
 }
 
@@ -69,14 +71,16 @@ export function loadOfflineSnapshot(spreadsheetId: string | null): OfflineWorksp
   }
 }
 
-export function saveOfflineSnapshot(snapshot: OfflineWorkspaceSnapshot): void {
+/** Returns false when the browser refused to store the data (storage full or blocked). */
+export function saveOfflineSnapshot(snapshot: OfflineWorkspaceSnapshot): boolean {
   try {
     localStorage.setItem(
       `${SNAPSHOT_STORAGE_KEY}_${snapshot.spreadsheetId}`,
       JSON.stringify(snapshot)
     );
+    return true;
   } catch {
-    // ignore quota errors
+    return false;
   }
 }
 
@@ -86,6 +90,28 @@ export function clearOfflineSnapshot(spreadsheetId: string | null): void {
     localStorage.removeItem(`${SNAPSHOT_STORAGE_KEY}_${spreadsheetId}`);
   } catch {
     // ignore
+  }
+}
+
+// The workspace as it was at the last successful read or sync, used to work out local changes
+const BASE_STORAGE_KEY = 'godglid_sync_base_v1';
+
+export function loadSyncBase(spreadsheetId: string): WorkspaceData | null {
+  try {
+    const raw = localStorage.getItem(`${BASE_STORAGE_KEY}_${spreadsheetId}`);
+    return raw ? (JSON.parse(raw) as WorkspaceData) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveSyncBase(spreadsheetId: string, data: WorkspaceData): void {
+  const key = `${BASE_STORAGE_KEY}_${spreadsheetId}`;
+  try {
+    localStorage.setItem(key, JSON.stringify(data));
+  } catch {
+    // A stale base could look like teammates' rows were deleted here; no base is safe.
+    localStorage.removeItem(key);
   }
 }
 

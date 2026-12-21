@@ -82,8 +82,8 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
           <button
             type="button"
             onClick={() => {
-              if (onConfirm) onConfirm();
               onClose();
+              if (onConfirm) onConfirm();
             }}
             className={`h-9 px-4 rounded-lg text-xs font-bold text-white transition-colors cursor-pointer ${
               type === 'error' || type === 'warning'

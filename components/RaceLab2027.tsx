@@ -512,7 +512,7 @@ export const RaceLab2027: React.FC<RaceLab2027Props> = ({
                     type="text"
                     value={params.customVenue}
                     onChange={(e) => setParams((p) => ({ ...p, customVenue: e.target.value }))}
-                    placeholder="e.g. club stadium"
+                    placeholder="f.eks. klubbens stadion"
                     className="w-full h-9 px-3 rounded-lg bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B] text-xs"
                   />
                 </div>

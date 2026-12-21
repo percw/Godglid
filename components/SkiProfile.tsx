@@ -297,7 +297,7 @@ export const SkiProfile: React.FC<SkiProfileProps> = ({
                     required
                     value={newGrind}
                     onChange={(e) => setNewGrind(e.target.value)}
-                    placeholder="e.g. fine linear"
+                    placeholder="f.eks. fin lineær"
                     className="w-full h-9 px-3 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-white dark:bg-[#0B0F17] text-sm font-mono"
                   />
                 </div>

@@ -60,6 +60,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
   onShareSessionToCommunity,
 }) => {
   const { lang, t } = useI18n();
+  const tx = (no: string, en: string) => (lang === 'no' ? no : en);
   const [mode, setMode] = useState<InputMode>('glide');
   const [gloveMode, setGloveMode] = useState(false);
   const [aiBridgeOpen, setAiBridgeOpen] = useState(false);
@@ -67,10 +68,10 @@ export const SessionInput: React.FC<SessionInputProps> = ({
 
   // Environment Metadata
   const [date, setDate] = useState(() => new Date().toISOString().split('T')[0]);
-  const [location, setLocation] = useState('Falun');
-  const [airTemp, setAirTemp] = useState<string>('-5');
-  const [snowTemp, setSnowTemp] = useState<string>('-6.5');
-  const [humidity, setHumidity] = useState<string>('78');
+  const [location, setLocation] = useState('');
+  const [airTemp, setAirTemp] = useState<string>('');
+  const [snowTemp, setSnowTemp] = useState<string>('');
+  const [humidity, setHumidity] = useState<string>('');
   const [snowType, setSnowType] = useState('Transformed');
   const [grainShape, setGrainShape] = useState<NonNullable<TestSession['grain_shape']>>('Fine');
   const [trackState, setTrackState] = useState<NonNullable<TestSession['track_state']>>('Hard');
@@ -120,7 +121,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
 
   const handlePullGpsWeather = () => {
     if (!navigator.geolocation) {
-      setStatusMessage({ type: 'error', text: 'Geolocation is not supported in this browser.' });
+      setStatusMessage({ type: 'error', text: tx('Nettleseren støtter ikke posisjon.', 'Geolocation is not supported in this browser.') });
       return;
     }
     setGpsLoading(true);
@@ -142,24 +143,26 @@ export const SessionInput: React.FC<SessionInputProps> = ({
           const h = data?.current?.relative_humidity_2m;
           if (typeof t === 'number') {
             setAirTemp(t.toFixed(1));
-            setSnowTemp((t - 1.2).toFixed(1));
           }
           if (typeof h === 'number') {
             setHumidity(String(Math.round(h)));
           }
           setStatusMessage({
             type: 'success',
-            text: `Live Open-Meteo synced (${latitude.toFixed(2)}, ${longitude.toFixed(2)}).`,
+            text:
+              lang === 'no'
+                ? 'Hentet lufttemperatur og fuktighet. Mål snøtemperaturen selv.'
+                : 'Loaded air temperature and humidity. Measure the snow temperature yourself.',
           });
         } catch {
-          setStatusMessage({ type: 'error', text: 'Could not reach Open-Meteo weather service.' });
+          setStatusMessage({ type: 'error', text: tx('Fikk ikke kontakt med værtjenesten Open-Meteo.', 'Could not reach Open-Meteo weather service.') });
         } finally {
           setGpsLoading(false);
         }
       },
       () => {
         setGpsLoading(false);
-        setStatusMessage({ type: 'error', text: 'Location permission declined.' });
+        setStatusMessage({ type: 'error', text: tx('Appen fikk ikke tilgang til posisjonen din.', 'Location permission declined.') });
       },
       { timeout: 8000 }
     );
@@ -172,14 +175,36 @@ export const SessionInput: React.FC<SessionInputProps> = ({
         id: `res_${Date.now()}_${ski.id}`,
         ski_id: ski.id,
         rank: prev.length + 1,
-        diff_cm: prev.length === 0 ? 0 : (prev[prev.length - 1]?.diff_cm || 0) + 15,
+        diff_cm:
+          mode === 'kick' || prev.length === 0 ? 0 : (prev[prev.length - 1]?.diff_cm || 0) + 15,
         grind: ski.grind,
         structure: ski.structure || 'None',
-        kick_score: mode === 'kick' ? 7 : undefined,
-        glide_score: mode === 'kick' ? 7 : undefined,
         is_race_pair: prev.length === 0,
       },
     ]);
+  };
+
+  // Unknown pairs are registered in the ski park when the test is saved
+  const typedSkiId = quickSkiSearch.trim().replace(/^#/, '');
+  const canAddTypedSki =
+    /^[\p{L}\p{N}_-]{1,40}$/u.test(typedSkiId) &&
+    !skis.some((s) => s.id.toLowerCase() === typedSkiId.toLowerCase()) &&
+    !results.some((r) => r.ski_id?.toLowerCase() === typedSkiId.toLowerCase());
+
+  const addNewSkiToHeat = (id: string) => {
+    addSkiToHeat({
+      id,
+      owner_id: athletes[0]?.id || 'unassigned',
+      brand: 'Unknown',
+      model: '',
+      technique: mode === 'kick' ? 'Classic' : 'Skate',
+      construction: 'Universal',
+      grind: '',
+      structure: '',
+      is_active: true,
+      created_at: new Date().toISOString(),
+    });
+    setQuickSkiSearch('');
   };
 
   const addProductToHeat = (name: string) => {
@@ -207,6 +232,12 @@ export const SessionInput: React.FC<SessionInputProps> = ({
         const sorted = [...updated].sort((a, b) => (a.diff_cm || 0) - (b.diff_cm || 0));
         return sorted.map((r, idx) => ({ ...r, rank: idx + 1 }));
       }
+      if ('kick_score' in patch || 'glide_score' in patch) {
+        const score = (r: TestResult) => (r.kick_score ?? 0) * 100 + (r.glide_score ?? 0);
+        return [...updated]
+          .sort((a, b) => score(b) - score(a))
+          .map((r, idx) => ({ ...r, rank: idx + 1 }));
+      }
       return updated;
     });
   };
@@ -230,7 +261,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
       copy.map((r, i) => ({
         ...r,
         rank: i + 1,
-        diff_cm: i === 0 ? 0 : Math.max(5, r.diff_cm || i * 15),
+        diff_cm: i === 0 || mode === 'kick' ? 0 : Math.max(5, r.diff_cm || i * 15),
       }))
     );
   };
@@ -277,7 +308,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
   const applyBracketToResults = () => {
     const filled = bracketSlots.filter(Boolean);
     if (filled.length < 2) {
-      setStatusMessage({ type: 'error', text: 'Assign at least 2 skis to bracket slots first.' });
+      setStatusMessage({ type: 'error', text: tx('Velg minst to par først.', 'Assign at least 2 skis to bracket slots first.') });
       return;
     }
     // Count wins per ski across bracket rounds
@@ -339,6 +370,19 @@ export const SessionInput: React.FC<SessionInputProps> = ({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ images, scanType: ocrType }),
       });
+
+      // Static hosting has no scan endpoint and answers with an HTML page or 404/405
+      if (!(resp.headers.get('content-type') || '').includes('application/json')) {
+        setAiBridgeOpen(true);
+        setStatusMessage({
+          type: 'info',
+          text:
+            lang === 'no'
+              ? 'Direkte skanning er ikke satt opp her. Bruk din egen ChatGPT, Claude eller Gemini i vinduet som åpnet seg.'
+              : 'Direct scanning is not set up here. Use your own ChatGPT, Claude or Gemini in the window that opened.',
+        });
+        return;
+      }
 
       const payload = await resp.json();
       if (!resp.ok) {
@@ -409,7 +453,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
 
   const handleSave = async () => {
     if (results.length === 0) {
-      setStatusMessage({ type: 'error', text: 'Add at least one ski or product result before saving.' });
+      setStatusMessage({ type: 'error', text: tx('Legg til minst ett par eller produkt før du lagrer.', 'Add at least one ski or product result before saving.') });
       return;
     }
 
@@ -425,12 +469,12 @@ export const SessionInput: React.FC<SessionInputProps> = ({
             existingIds.add(r.ski_id);
             missingSkis.push({
               id: r.ski_id,
-              owner_id: athletes[0]?.id || 'ath_rosie',
-              brand: 'Rossignol',
-              model: 'Auto-Added Pair',
+              owner_id: athletes[0]?.id || 'unassigned',
+              brand: 'Unknown',
+              model: '',
               technique: mode === 'kick' ? 'Classic' : 'Skate',
               construction: 'Universal',
-              grind: r.grind || 'Universal',
+              grind: r.grind || '',
               structure: 'None',
               is_active: true,
               created_at: new Date().toISOString(),
@@ -443,7 +487,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
       }
 
       const session: TestSession = {
-        id: `${date}-${location.trim().replace(/[^a-zA-Z0-9]/g, '_')}-${Date.now().toString().slice(-4)}`,
+        id: `${date}-${location.trim().replace(/[^a-zA-Z0-9]/g, '_')}-${Date.now().toString(36)}`,
         date,
         location: location.trim() || 'Unknown Venue',
         session_type: mode === 'product' ? 'Product' : 'Fleet',
@@ -478,7 +522,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
     summaryNote: string;
   }) => {
     const session: TestSession = {
-      id: `${date}-${location.trim().replace(/[^a-zA-Z0-9]/g, '_')}-blind-${Date.now().toString().slice(-4)}`,
+      id: `${date}-${location.trim().replace(/[^a-zA-Z0-9]/g, '_')}-blind-${Date.now().toString(36)}`,
       date,
       location: location.trim() || 'Unknown Venue',
       session_type: payload.sessionType,
@@ -511,8 +555,8 @@ export const SessionInput: React.FC<SessionInputProps> = ({
       type: 'success',
       text:
         lang === 'no'
-          ? `Importerte ${parsed.tables.length} tabell(er) fra AI-bro. Klikk "Load Into Session" under.`
-          : `Imported ${parsed.tables.length} table(s) from AI Bridge. Tap "Load Into Session" below.`,
+          ? `Importerte ${parsed.tables.length} tabell(er) fra AI-bro. Trykk «Bruk i testen» under.`
+          : `Imported ${parsed.tables.length} table(s) from AI Bridge. Tap "Use in the test" below.`,
     });
   };
 
@@ -577,7 +621,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
             className="h-10 px-3.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-white dark:bg-[#111827] hover:border-[#0066FF]/50 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
           >
             {gpsLoading ? <Loader2 size={14} className="animate-spin" /> : <MapPin size={14} />}
-            GPS Weather
+            {tx('Hent vær', 'GPS Weather')}
           </button>
         </div>
       </div>
@@ -620,11 +664,11 @@ export const SessionInput: React.FC<SessionInputProps> = ({
       )}
 
       {/* Environment & Conditions Bar */}
-      <Card title="Venue &amp; Snow Conditions">
+      <Card title={tx('Sted og føre', 'Venue & Snow Conditions')}>
         <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3 text-xs">
           <div className="col-span-2">
             <label className="block font-semibold text-[#475569] dark:text-[#94A3B8] mb-1">
-              Venue / Stadium
+              {tx('Sted / arena', 'Venue / Stadium')}
             </label>
             <input
               type="text"
@@ -635,7 +679,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
           </div>
           <div className="col-span-2 sm:col-span-2">
             <label className="block font-semibold text-[#475569] dark:text-[#94A3B8] mb-1">
-              Date
+              {tx('Dato', 'Date')}
             </label>
             <input
               type="date"
@@ -646,7 +690,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
           </div>
           <div>
             <label className="block font-semibold text-[#475569] dark:text-[#94A3B8] mb-1">
-              Air (°C)
+              {tx('Luft (°C)', 'Air (°C)')}
             </label>
             <input
               type="number"
@@ -658,7 +702,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
           </div>
           <div>
             <label className="block font-semibold text-[#475569] dark:text-[#94A3B8] mb-1">
-              Snow (°C)
+              {tx('Snø (°C)', 'Snow (°C)')}
             </label>
             <input
               type="number"
@@ -670,7 +714,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
           </div>
           <div>
             <label className="block font-semibold text-[#475569] dark:text-[#94A3B8] mb-1">
-              Humid (%)
+              {tx('Fukt (%)', 'Humid (%)')}
             </label>
             <input
               type="number"
@@ -681,54 +725,54 @@ export const SessionInput: React.FC<SessionInputProps> = ({
           </div>
           <div>
             <label className="block font-semibold text-[#475569] dark:text-[#94A3B8] mb-1">
-              Grain
+              {tx('Snøkorn', 'Grain')}
             </label>
             <select
               value={grainShape}
               onChange={(e) => setGrainShape(e.target.value as any)}
               className="w-full h-10 px-2 rounded-lg bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B]"
             >
-              <option value="New">New</option>
-              <option value="Fine">Fine</option>
-              <option value="Coarse">Coarse</option>
-              <option value="Faceted">Faceted</option>
+              <option value="New">{tx('Nysnø', 'New')}</option>
+              <option value="Fine">{tx('Finkornet', 'Fine')}</option>
+              <option value="Coarse">{tx('Grovkornet', 'Coarse')}</option>
+              <option value="Faceted">{tx('Kantkornet', 'Faceted')}</option>
             </select>
           </div>
           <div className="col-span-2 sm:col-span-2">
             <label className="block font-semibold text-[#475569] dark:text-[#94A3B8] mb-1">
-              Track State
+              {tx('Spor', 'Track State')}
             </label>
             <select
               value={trackState}
               onChange={(e) => setTrackState(e.target.value as any)}
               className="w-full h-10 px-2.5 rounded-lg bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B]"
             >
-              <option value="Hard">Hard</option>
-              <option value="Glazed">Glazed</option>
-              <option value="Soft">Soft</option>
-              <option value="Wet">Wet</option>
-              <option value="Powder">Powder</option>
+              <option value="Hard">{tx('Hardt', 'Hard')}</option>
+              <option value="Glazed">{tx('Blankt', 'Glazed')}</option>
+              <option value="Soft">{tx('Løst', 'Soft')}</option>
+              <option value="Wet">{tx('Vått', 'Wet')}</option>
+              <option value="Powder">{tx('Puddersnø', 'Powder')}</option>
             </select>
           </div>
           <div className="col-span-2 sm:col-span-2">
             <label className="block font-semibold text-[#475569] dark:text-[#94A3B8] mb-1">
-              Snow Type
+              {tx('Snøtype', 'Snow Type')}
             </label>
             <select
               value={snowType}
               onChange={(e) => setSnowType(e.target.value)}
               className="w-full h-10 px-2.5 rounded-lg bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B]"
             >
-              <option value="Transformed">Transformed</option>
-              <option value="Old">Old / Artificial</option>
-              <option value="Fresh">Fresh Natural</option>
-              <option value="Wet">Wet / Spring</option>
-              <option value="Dry">Dry Cold</option>
+              <option value="Transformed">{tx('Omdannet', 'Transformed')}</option>
+              <option value="Old">{tx('Gammel / kunstsnø', 'Old / Artificial')}</option>
+              <option value="Fresh">{tx('Fersk natursnø', 'Fresh Natural')}</option>
+              <option value="Wet">{tx('Våt vårsnø', 'Wet / Spring')}</option>
+              <option value="Dry">{tx('Tørr og kald', 'Dry Cold')}</option>
             </select>
           </div>
           <div className="col-span-2 sm:col-span-4">
             <label className="block font-semibold text-[#475569] dark:text-[#94A3B8] mb-1">
-              Tester / Service Tech
+              {tx('Tester', 'Tester / Service Tech')}
             </label>
             <input
               type="text"
@@ -785,7 +829,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
                         : 'text-[#475569] dark:text-[#94A3B8]'
                     }`}
                   >
-                    {t === 'Glide' ? 'Fleet Glide Sheet' : 'Wax / Product Sheet'}
+                    {t === 'Glide' ? tx('Skitest', 'Ski test') : tx('Produkttest', 'Product test')}
                   </button>
                 ))}
               </div>
@@ -805,11 +849,11 @@ export const SessionInput: React.FC<SessionInputProps> = ({
                 <label className="h-11 px-5 rounded-xl bg-[#0066FF] hover:bg-[#0052CC] text-white text-xs sm:text-sm font-bold inline-flex items-center gap-2 cursor-pointer">
                   {ocrLoading ? (
                     <>
-                      <Loader2 size={16} className="animate-spin" /> Extracting with Gemini...
+                      <Loader2 size={16} className="animate-spin" /> {tx('Leser arket ...', 'Reading the sheet ...')}
                     </>
                   ) : (
                     <>
-                      <Camera size={16} /> Built-In Gemini Photo OCR
+                      <Camera size={16} /> {tx('Ta bilde av testark', 'Photograph test sheet')}
                     </>
                   )}
                   <input
@@ -841,7 +885,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
                         onClick={() => importOcrTable(tbl)}
                         className="h-8 px-3.5 rounded-lg bg-[#059669] hover:bg-[#047857] text-white text-xs font-bold cursor-pointer"
                       >
-                        Load Into Session
+                        {tx('Bruk i testen', 'Use in the test')}
                       </button>
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 font-mono text-xs">
@@ -870,8 +914,8 @@ export const SessionInput: React.FC<SessionInputProps> = ({
       {/* KNOCKOUT BRACKET PANEL */}
       {mode === 'bracket' && (
         <Card
-          title="Head-to-Head Knockout Bracket"
-          subtitle="Seed 2, 4, or 8 pairs and tap winners per heat — converts straight into ranked session results"
+          title={tx('Utslagstest', 'Head-to-Head Knockout Bracket')}
+          subtitle={tx('Velg 2, 4 eller 8 par og trykk på vinneren i hvert drag', 'Pick 2, 4 or 8 pairs and tap the winner of each run')}
           action={
             <div className="flex items-center gap-1.5">
               {([2, 4, 8] as const).map((sz) => (
@@ -885,7 +929,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
                       : 'border-[#E2E8F0] dark:border-[#1E293B]'
                   }`}
                 >
-                  {sz} Skis
+                  {sz} {tx('par', 'pairs')}
                 </button>
               ))}
             </div>
@@ -897,7 +941,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
               {bracketSlots.map((slotId, i) => (
                 <div key={i}>
                   <label className="block text-[11px] font-mono text-[#475569] dark:text-[#94A3B8] mb-1">
-                    Seed {i + 1}
+                    {tx('Par', 'Pair')} {i + 1}
                   </label>
                   <select
                     value={slotId}
@@ -908,7 +952,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
                     }}
                     className="w-full h-10 px-2.5 rounded-lg bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B] text-xs font-mono"
                   >
-                    <option value="">Select pair...</option>
+                    <option value="">{tx('Velg par ...', 'Select pair...')}</option>
                     {skis.map((s) => (
                       <option key={s.id} value={s.id}>
                         #{s.id} ({s.grind || 'Base'})
@@ -923,7 +967,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div className="space-y-2">
                 <p className="text-[11px] font-mono uppercase text-[#475569] dark:text-[#94A3B8] font-bold">
-                  Round 1 Heats
+                  {tx('Runde 1', 'Round 1 Heats')}
                 </p>
                 {bracketMatches.round1.map((m) => (
                   <div
@@ -944,7 +988,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
                             : 'bg-white dark:bg-[#111827] border-[#E2E8F0] dark:border-[#1E293B]'
                         }`}
                       >
-                        {id ? `#${id}` : 'Empty slot'}
+                        {id ? `#${id}` : tx('Ledig plass', 'Empty slot')}
                       </button>
                     ))}
                   </div>
@@ -954,7 +998,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
               {bracketMatches.round2.length > 0 && (
                 <div className="space-y-2">
                   <p className="text-[11px] font-mono uppercase text-[#475569] dark:text-[#94A3B8] font-bold">
-                    {bracketSize === 4 ? 'Final' : 'Semifinals'}
+                    {bracketSize === 4 ? tx('Finale', 'Final') : tx('Semifinaler', 'Semifinals')}
                   </p>
                   {bracketMatches.round2.map((m) => (
                     <div
@@ -975,7 +1019,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
                               : 'bg-white dark:bg-[#111827] border-[#E2E8F0] dark:border-[#1E293B]'
                           }`}
                         >
-                          {id ? `#${id}` : 'Awaiting R1'}
+                          {id ? `#${id}` : tx('Venter på runde 1', 'Awaiting round 1')}
                         </button>
                       ))}
                     </div>
@@ -986,7 +1030,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
               {bracketMatches.finalMatch && (
                 <div className="space-y-2">
                   <p className="text-[11px] font-mono uppercase text-[#475569] dark:text-[#94A3B8] font-bold">
-                    Championship Final
+                    {tx('Finale', 'Championship Final')}
                   </p>
                   <div className="p-2.5 rounded-xl bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B] space-y-1.5">
                     {[bracketMatches.finalMatch.a, bracketMatches.finalMatch.b].map(
@@ -1004,7 +1048,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
                               : 'bg-white dark:bg-[#111827] border-[#E2E8F0] dark:border-[#1E293B]'
                           }`}
                         >
-                          {id ? `#${id}` : 'Awaiting Semis'}
+                          {id ? `#${id}` : tx('Venter på semifinale', 'Awaiting semifinals')}
                         </button>
                       )
                     )}
@@ -1018,7 +1062,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
               onClick={applyBracketToResults}
               className="h-11 px-5 rounded-xl bg-[#0066FF] hover:bg-[#0052CC] text-white text-xs font-bold cursor-pointer"
             >
-              Convert Bracket Into Ranked Session Results
+              {tx('Bruk som testresultat', 'Use as test results')}
             </button>
           </div>
         </Card>
@@ -1030,11 +1074,11 @@ export const SessionInput: React.FC<SessionInputProps> = ({
           {/* Picker Column */}
           <div className="lg:col-span-4 space-y-4">
             {mode === 'product' ? (
-              <Card title="Add Wax / Product to Test" subtitle="Select from team wax box or type custom">
+              <Card title={tx('Legg til smøring eller struktur', 'Add wax or structure')} subtitle={tx('Velg fra smøreskrinet eller skriv inn selv', 'Select from team wax box or type custom')}>
                 <div className="space-y-3">
                   <div>
                     <label className="block text-xs font-semibold text-[#475569] dark:text-[#94A3B8] mb-1">
-                      Category
+                      {tx('Kategori', 'Category')}
                     </label>
                     <div className="grid grid-cols-4 gap-1">
                       {(['Paraffin', 'Topping', 'Structure', 'Other'] as const).map((cat) => (
@@ -1048,7 +1092,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
                               : 'border-[#E2E8F0] dark:border-[#1E293B]'
                           }`}
                         >
-                          {cat}
+                          {{ Paraffin: tx('Paraffin', 'Paraffin'), Topping: tx('Topping', 'Topping'), Structure: tx('Struktur', 'Structure'), Other: tx('Annet', 'Other') }[cat]}
                         </button>
                       ))}
                     </div>
@@ -1065,7 +1109,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
                           addProductToHeat(newProductInput);
                         }
                       }}
-                      placeholder="Custom wax / topping..."
+                      placeholder={tx('Navn på smøring eller struktur ...', 'Name of wax or structure ...')}
                       className="flex-1 h-10 px-3 rounded-lg bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B] text-xs"
                     />
                     <button
@@ -1095,15 +1139,32 @@ export const SessionInput: React.FC<SessionInputProps> = ({
                 </div>
               </Card>
             ) : (
-              <Card title="Tap Pairs Into Heat" subtitle="Instant field selection">
+              <Card title={tx('Velg ski til testen', 'Choose skis for the test')} subtitle={tx('Trykk på et par, eller skriv et nytt skinummer', 'Tap a pair, or type a new ski number')}>
                 <div className="space-y-3">
                   <input
                     type="text"
                     value={quickSkiSearch}
                     onChange={(e) => setQuickSkiSearch(e.target.value)}
-                    placeholder="Filter ski # or grind..."
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && canAddTypedSki) {
+                        e.preventDefault();
+                        addNewSkiToHeat(typedSkiId);
+                      }
+                    }}
+                    placeholder={tx('Skinummer eller slip ...', 'Ski number or grind ...')}
                     className="w-full h-10 px-3 rounded-lg bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B] text-xs"
                   />
+                  {canAddTypedSki && (
+                    <button
+                      type="button"
+                      onClick={() => addNewSkiToHeat(typedSkiId)}
+                      className={`w-full px-3 rounded-lg bg-[#0066FF] hover:bg-[#0052CC] text-white text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer ${
+                        gloveMode ? 'h-13' : 'h-11'
+                      }`}
+                    >
+                      <Plus size={15} /> {tx('Legg til par', 'Add pair')} #{typedSkiId}
+                    </button>
+                  )}
                   <div className="grid grid-cols-2 gap-2 max-h-80 overflow-y-auto">
                     {availableSkis.map((ski) => (
                       <button
@@ -1131,18 +1192,22 @@ export const SessionInput: React.FC<SessionInputProps> = ({
           {/* Live Ranked Heat Column */}
           <div className="lg:col-span-8 space-y-4">
             <Card
-              title={`Active ${
+              title={`${
                 mode === 'product'
-                  ? `${productCategory} Test`
+                  ? tx('Produkttest', 'Product test')
                   : mode === 'kick'
-                  ? 'Kick Grip & Glide Test'
-                  : 'Glide Test Heat'
+                  ? tx('Festetest', 'Kick test')
+                  : tx('Glidtest', 'Glide test')
               } (${results.length})`}
-              subtitle="Use ±5 cm steppers or tap arrows to rank in real time"
+              subtitle={
+                mode === 'kick'
+                  ? tx('Gi feste og glid karakter fra 1 til 10', 'Score kick and glide from 1 to 10')
+                  : tx('Still avstanden bak vinneren, eller flytt med pilene', 'Set the gap behind the winner, or move with the arrows')
+              }
             >
               {results.length === 0 ? (
                 <div className="py-12 text-center text-sm text-[#475569] dark:text-[#94A3B8]">
-                  Tap skis or products from the left panel to start logging this heat.
+                  {tx('Legg til ski eller produkter for å starte testen.', 'Add skis or products to start the test.')}
                 </div>
               ) : (
                 <div className="space-y-2.5">
@@ -1163,7 +1228,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
                             onClick={() => moveRank(idx, -1)}
                             disabled={idx === 0}
                             className="text-[10px] text-[#94A3B8] hover:text-[#0066FF] disabled:opacity-20 cursor-pointer"
-                            aria-label="Move up"
+                            aria-label={tx('Flytt opp', 'Move up')}
                           >
                             ▲
                           </button>
@@ -1175,7 +1240,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
                             onClick={() => moveRank(idx, 1)}
                             disabled={idx === results.length - 1}
                             className="text-[10px] text-[#94A3B8] hover:text-[#0066FF] disabled:opacity-20 cursor-pointer"
-                            aria-label="Move down"
+                            aria-label={tx('Flytt ned', 'Move down')}
                           >
                             ▼
                           </button>
@@ -1187,7 +1252,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
                           </div>
                           <div className="text-[11px] font-mono text-[#475569] dark:text-[#94A3B8]">
                             {mode === 'product'
-                              ? `Bib ${r.bib || idx + 1}`
+                              ? `${tx('Nr.', 'Bib')} ${r.bib || idx + 1}`
                               : r.grind || 'Base'}
                           </div>
                         </div>
@@ -1197,43 +1262,57 @@ export const SessionInput: React.FC<SessionInputProps> = ({
                       {mode === 'kick' && (
                         <div className="flex items-center gap-3 text-xs font-mono">
                           <label className="flex items-center gap-1.5">
-                            <span>Kick</span>
-                            <input
-                              type="number"
-                              min={1}
-                              max={10}
-                              value={r.kick_score ?? 7}
+                            <span>{tx('Feste', 'Kick')}</span>
+                            <select
+                              value={r.kick_score ?? ''}
                               onChange={(e) =>
-                                updateResult(r.id, { kick_score: Number(e.target.value) })
+                                updateResult(r.id, {
+                                  kick_score: e.target.value ? Number(e.target.value) : undefined,
+                                })
                               }
-                              className="w-12 h-9 px-2 rounded-md bg-white dark:bg-[#111827] border border-[#E2E8F0] dark:border-[#1E293B] text-center"
-                            />
+                              className="h-11 px-2 rounded-lg bg-white dark:bg-[#0B0F17] border border-[#E2E8F0] dark:border-[#1E293B] font-bold"
+                            >
+                              <option value="">–</option>
+                              {[10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map((n) => (
+                                <option key={n} value={n}>
+                                  {n}
+                                </option>
+                              ))}
+                            </select>
                           </label>
                           <label className="flex items-center gap-1.5">
-                            <span>Glide</span>
-                            <input
-                              type="number"
-                              min={1}
-                              max={10}
-                              value={r.glide_score ?? 7}
+                            <span>{tx('Glid', 'Glide')}</span>
+                            <select
+                              value={r.glide_score ?? ''}
                               onChange={(e) =>
-                                updateResult(r.id, { glide_score: Number(e.target.value) })
+                                updateResult(r.id, {
+                                  glide_score: e.target.value ? Number(e.target.value) : undefined,
+                                })
                               }
-                              className="w-12 h-9 px-2 rounded-md bg-white dark:bg-[#111827] border border-[#E2E8F0] dark:border-[#1E293B] text-center"
-                            />
+                              className="h-11 px-2 rounded-lg bg-white dark:bg-[#0B0F17] border border-[#E2E8F0] dark:border-[#1E293B] font-bold"
+                            >
+                              <option value="">–</option>
+                              {[10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map((n) => (
+                                <option key={n} value={n}>
+                                  {n}
+                                </option>
+                              ))}
+                            </select>
                           </label>
                         </div>
                       )}
 
                       {/* ±5 cm Steppers + Direct Input + Race Pair Star */}
                       <div className="flex items-center gap-1.5 ml-auto">
+                        {mode !== 'kick' && (
+                          <>
                         <button
                           type="button"
                           onClick={() => stepDiff(r.id, -5)}
                           className={`rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-white dark:bg-[#111827] flex items-center justify-center font-mono font-bold hover:border-[#0066FF] cursor-pointer ${
                             gloveMode ? 'h-12 w-12 text-base' : 'h-9 w-9 text-xs'
                           }`}
-                          aria-label="Subtract 5 cm"
+                          aria-label={tx('Trekk fra 5 cm', 'Subtract 5 cm')}
                         >
                           <Minus size={14} />
                         </button>
@@ -1259,17 +1338,19 @@ export const SessionInput: React.FC<SessionInputProps> = ({
                           className={`rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-white dark:bg-[#111827] flex items-center justify-center font-mono font-bold hover:border-[#0066FF] cursor-pointer ${
                             gloveMode ? 'h-12 w-12 text-base' : 'h-9 w-9 text-xs'
                           }`}
-                          aria-label="Add 5 cm"
+                          aria-label={tx('Legg til 5 cm', 'Add 5 cm')}
                         >
                           <Plus size={14} />
                         </button>
+                          </>
+                        )}
 
                         <button
                           type="button"
                           onClick={() =>
                             updateResult(r.id, { is_race_pair: !r.is_race_pair })
                           }
-                          title="Mark as Selected Race Pair"
+                          title={tx('Merk som renn-ski', 'Mark as Selected Race Pair')}
                           className={`rounded-lg border flex items-center justify-center cursor-pointer ${
                             gloveMode ? 'h-12 w-12' : 'h-9 w-9'
                           } ${
@@ -1287,7 +1368,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
                           className={`rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] text-[#94A3B8] hover:text-red-500 flex items-center justify-center cursor-pointer ${
                             gloveMode ? 'h-12 w-12' : 'h-9 w-9'
                           }`}
-                          aria-label="Remove entry"
+                          aria-label={tx('Fjern', 'Remove entry')}
                         >
                           <Trash2 size={15} />
                         </button>
@@ -1303,7 +1384,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
                   rows={2}
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Optional technician notes (hand structure, snow moisture transition, brush sequence)..."
+                  placeholder={tx('Notater, for eksempel håndstruktur eller føre som endret seg', 'Notes, for example hand structure or changing snow')}
                   className="w-full p-3 rounded-lg bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B] text-xs"
                 />
 
@@ -1336,7 +1417,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
                     ) : (
                       <Save size={16} />
                     )}
-                    Save Session to Telemetry
+                    {tx('Lagre test', 'Save test')}
                   </button>
                 </div>
               </div>

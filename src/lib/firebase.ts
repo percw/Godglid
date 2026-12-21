@@ -9,7 +9,9 @@ import {
 import { getFirestore, doc, getDocFromServer } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
-export const SCOPES = ['https://www.googleapis.com/auth/spreadsheets'] as const;
+// Only sheets GodGlid created or the user picked. The broader spreadsheets scope is "sensitive"
+// and brings a warning screen and a 100-user cap until Google has verified the app.
+export const SCOPES = ['https://www.googleapis.com/auth/drive.file'] as const;
 
 const app = initializeApp(firebaseConfig);
 const firestoreDatabaseId = (firebaseConfig as { firestoreDatabaseId?: string }).firestoreDatabaseId;
@@ -18,7 +20,6 @@ export const auth = getAuth(app);
 
 export const googleProvider = new GoogleAuthProvider();
 SCOPES.forEach((scope) => googleProvider.addScope(scope));
-googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 // In-memory OAuth access token cache (never persisted to localStorage or sessionStorage)
 let cachedAccessToken: string | null = null;
@@ -36,12 +37,16 @@ export function getIsSigningIn(): boolean {
   return isSigningIn;
 }
 
-export async function signInWithGoogleWorkspace(): Promise<{
+export async function signInWithGoogleWorkspace(knownEmail?: string | null): Promise<{
   user: User;
   accessToken: string;
 }> {
   try {
     isSigningIn = true;
+    // A known user goes straight through; only new sign-ins need the account chooser
+    googleProvider.setCustomParameters(
+      knownEmail ? { login_hint: knownEmail } : { prompt: 'select_account' }
+    );
     const result = await signInWithPopup(auth, googleProvider);
     const credential = GoogleAuthProvider.credentialFromResult(result);
     const accessToken = credential?.accessToken || '';
