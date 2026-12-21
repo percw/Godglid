@@ -111,10 +111,6 @@ export const FleetView: React.FC<FleetViewProps> = ({
       construction: 'Universal',
       grind: '',
       structure: 'None',
-      fa: 82,
-      hr: 2.3,
-      p1: 18,
-      p2: 19,
       is_active: true,
       created_at: new Date().toISOString(),
     });
