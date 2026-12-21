@@ -24,6 +24,13 @@ SCOPES.forEach((scope) => googleProvider.addScope(scope));
 // In-memory OAuth access token cache (never persisted to localStorage or sessionStorage)
 let cachedAccessToken: string | null = null;
 let isSigningIn = false;
+// Google only shows the permission page again when asked to
+let askForConsent = false;
+
+/** Makes the next sign-in show Google's permission page, for example after the box for Drive was left empty. */
+export function requestConsentNextTime(): void {
+  askForConsent = true;
+}
 
 export function getSheetsAccessToken(): string | null {
   return cachedAccessToken;
@@ -44,14 +51,16 @@ export async function signInWithGoogleWorkspace(knownEmail?: string | null): Pro
   try {
     isSigningIn = true;
     // A known user goes straight through; only new sign-ins need the account chooser
-    googleProvider.setCustomParameters(
-      knownEmail ? { login_hint: knownEmail } : { prompt: 'select_account' }
-    );
+    googleProvider.setCustomParameters({
+      ...(knownEmail ? { login_hint: knownEmail } : {}),
+      ...(askForConsent ? { prompt: 'consent' } : knownEmail ? {} : { prompt: 'select_account' }),
+    });
     const result = await signInWithPopup(auth, googleProvider);
     const credential = GoogleAuthProvider.credentialFromResult(result);
     const accessToken = credential?.accessToken || '';
     if (accessToken) {
       cachedAccessToken = accessToken;
+      askForConsent = false;
     }
     return { user: result.user, accessToken };
   } finally {

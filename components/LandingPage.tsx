@@ -22,6 +22,8 @@ import { OpenSourceHub } from './OpenSourceHub';
 import { LanguageToggle, useI18n } from '../src/lib/i18n';
 import heroImage from '../src/assets/images/hero_nordic_stadium.webp';
 import baseImage from '../src/assets/images/ski_base_grind.webp';
+import type { GoogleProblem } from '../src/lib/googleErrors';
+import { GoogleProblemText } from './GoogleProblemText';
 import benchImage from '../src/assets/images/wax_truck_bench.webp';
 
 interface LandingPageProps {
@@ -32,7 +34,9 @@ interface LandingPageProps {
   hasLocalData: boolean;
   onGoogleSignIn: () => Promise<void>;
   authLoading: boolean;
-  authError: string | null;
+  authError: GoogleProblem | null;
+  /** Opened from a teammate's invite link. */
+  isInvited: boolean;
 }
 
 export const LandingPage: React.FC<LandingPageProps> = ({
@@ -44,6 +48,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   onGoogleSignIn,
   authLoading,
   authError,
+  isInvited,
 }) => {
   const { lang, tx } = useI18n();
   const [heroImgErr, setHeroImgErr] = useState(false);
@@ -197,9 +202,18 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   : 'Log glide, kick and structure on your phone and find the fastest skis for today\'s conditions. Start on this device, then connect your own Google Sheet when you want to share with your team.'}
               </p>
 
+              {isInvited && (
+                <div className="max-w-xl px-4 py-3 rounded-lg bg-[#059669]/25 border border-[#34D399]/50 text-white text-sm">
+                  {tx(
+                    'Du er invitert til et felles Google-ark. Logg inn med Google for å bli med.',
+                    'You are invited to a shared Google Sheet. Sign in with Google to join.'
+                  )}
+                </div>
+              )}
+
               {authError && (
                 <div className="max-w-xl px-4 py-3 rounded-lg bg-red-500/15 border border-red-400/40 text-red-200 text-sm">
-                  {authError}
+                  <GoogleProblemText problem={authError} />
                 </div>
               )}
 
@@ -222,7 +236,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                       ? 'Logg inn med Google'
                       : 'Sign in with Google'
                   }
-                  className="h-12 px-6 text-sm sm:text-base"
+                  className={`h-12 px-6 text-sm sm:text-base ${isInvited ? 'order-first' : ''}`}
                 />
 
                 <button

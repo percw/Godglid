@@ -47,6 +47,7 @@ import {
   getIsSigningIn,
   getSheetsAccessToken,
   signInWithGoogleWorkspace,
+  requestConsentNextTime,
   signOutWorkspace,
   testFirestoreConnection,
 } from './src/lib/firebase';
@@ -74,6 +75,7 @@ import {
   SHEET_TABS,
   SheetsAuthError,
 } from './src/lib/googleSheetsService';
+import { explainGoogleError, type GoogleProblem } from './src/lib/googleErrors';
 import {
   clearOfflineQueue,
   getTouchedTabs,
@@ -184,7 +186,7 @@ const App: React.FC = () => {
   const [user, setUser] = useState<User | null>(null);
   const [sheetsToken, setSheetsToken] = useState<string | null>(null);
   const [authLoading, setAuthLoading] = useState(false);
-  const [authError, setAuthError] = useState<string | null>(null);
+  const [authError, setAuthError] = useState<GoogleProblem | null>(null);
   const [isDemoMode, setIsDemoMode] = useState(false);
   // True when the account-free mode holds the user's own data instead of the sample data
   const [isOwnLocalData, setIsOwnLocalData] = useState(false);
@@ -215,11 +217,13 @@ const App: React.FC = () => {
   });
   const [sheetLoaded, setSheetLoaded] = useState(false);
   const [sheetLoading, setSheetLoading] = useState(false);
+  // Set when the sheet could not be opened and there is no copy on this device to show instead
+  const [sheetLoadError, setSheetLoadError] = useState<GoogleProblem | null>(null);
   const [sheetSyncing, setSheetSyncing] = useState(false);
   const syncingRef = useRef(false);
   const syncFailuresRef = useRef(0);
   const [autoSetup, setAutoSetup] = useState<'idle' | 'running' | 'failed'>('idle');
-  const [autoSetupError, setAutoSetupError] = useState<string | null>(null);
+  const [autoSetupError, setAutoSetupError] = useState<GoogleProblem | null>(null);
   const [addLocalToSheet, setAddLocalToSheet] = useState(false);
   const [invitedSheetId, setInvitedSheetId] = useState<string | null>(readInvitedSheetId);
   const [sheetLastSynced, setSheetLastSynced] = useState<string | null>(null);
@@ -298,6 +302,31 @@ const App: React.FC = () => {
     confirmLabel?: string;
     onConfirm?: () => void;
   }>({ isOpen: false, type: 'info', title: '', message: '' });
+
+  /** Explains a Google error in a dialog, with the button that helps. */
+  const showGoogleProblem = (title: string, err: unknown, before = '') => {
+    const problem = explainGoogleError(err, lang);
+    if (err instanceof SheetsAuthError && err.reason === 'missing-scope') requestConsentNextTime();
+    const { link } = problem;
+    const action =
+      problem.fix === 'choose'
+        ? { confirmLabel: tx('Velg ark', 'Choose sheet'), onConfirm: () => setShowSheetSwitcher(true) }
+        : problem.fix === 'reconnect'
+        ? { confirmLabel: tx('Logg inn på nytt', 'Sign in again'), onConfirm: () => void handleGoogleSignIn() }
+        : link
+        ? {
+            confirmLabel: tx('Åpne innstillingen', 'Open the setting'),
+            onConfirm: () => void window.open(link, '_blank', 'noopener'),
+          }
+        : {};
+    setFeedback({
+      isOpen: true,
+      type: 'warning',
+      title,
+      message: `${before} ${problem.message}`.trim(),
+      ...action,
+    });
+  };
 
   const [communityWanted, setCommunityWanted] = useState(false);
   useEffect(() => {
@@ -420,6 +449,7 @@ const App: React.FC = () => {
         return false;
       }
       setSheetLoading(true);
+      setSheetLoadError(null);
       setSheetsAuthExpired(false);
       try {
         const data = await loadWorkspaceFromSheet(token, spreadsheetId);
@@ -475,17 +505,10 @@ const App: React.FC = () => {
           setSheetsAuthExpired(true);
         } else if (cachedSnap) {
           if (err instanceof SheetsAuthError) {
-            setFeedback({
-              isOpen: true,
-              type: 'warning',
-              title: lang === 'no' ? 'Velg Google-arket på nytt' : 'Choose your Google Sheet again',
-              message:
-                lang === 'no'
-                  ? 'GodGlid har ikke tilgang til arket. Du ser kopien som er lagret på denne enheten.'
-                  : 'GodGlid does not have access to the sheet. You are seeing the copy stored on this device.',
-              confirmLabel: lang === 'no' ? 'Velg ark' : 'Choose sheet',
-              onConfirm: () => setShowSheetSwitcher(true),
-            });
+            showGoogleProblem(
+              tx('Du ser kopien på denne enheten', 'You are seeing the copy on this device'),
+              err
+            );
           }
           setTeamProfile(cachedSnap.teamProfile);
           setAthletes(cachedSnap.athletes);
@@ -494,12 +517,8 @@ const App: React.FC = () => {
           setSessions(cachedSnap.sessions);
           setSheetLoaded(true);
         } else {
-          setFeedback({
-            isOpen: true,
-            type: 'error',
-            title: tx('Fikk ikke synkronisert med Google Sheets', 'Google Sheets Sync Error'),
-            message: err?.message || tx('Fikk ikke hentet data fra Google-arket ditt.', 'Could not load data from your Google Sheet.'),
-          });
+          if (err instanceof SheetsAuthError && err.reason === 'missing-scope') requestConsentNextTime();
+          setSheetLoadError(explainGoogleError(err, lang));
         }
         return false;
       } finally {
@@ -545,7 +564,10 @@ const App: React.FC = () => {
             const profile = await loadOrCreateUserProfile(firebaseUser);
             setActiveTeamId(profile.teamId);
           } catch (err: any) {
-            setAuthError(err?.message || tx('Fikk ikke hentet laget.', 'Could not load the team.'));
+            setAuthError({
+              fix: 'retry',
+              message: tx('Fikk ikke hentet laget. Prøv igjen.', 'Could not load the team. Try again.'),
+            });
           } finally {
             setProfileLoading(false);
           }
@@ -568,6 +590,7 @@ const App: React.FC = () => {
       connectedSheetId &&
       !sheetLoaded &&
       !sheetLoading &&
+      !sheetLoadError &&
       !showSheetSwitcher &&
       (sheetsToken || loadOfflineSnapshot(connectedSheetId))
     ) {
@@ -582,6 +605,7 @@ const App: React.FC = () => {
     offlineQueue.length,
     sheetLoaded,
     sheetLoading,
+    sheetLoadError,
     showSheetSwitcher,
     fetchFromGoogleSheet,
   ]);
@@ -673,14 +697,18 @@ const App: React.FC = () => {
       if (accessToken) {
         setSheetsToken(accessToken);
         setSheetsAuthExpired(false);
+        setSheetLoadError(null);
+        setAutoSetupError(null);
+        setAutoSetup((state) => (state === 'failed' ? 'idle' : state));
+        syncFailuresRef.current = 0;
         return accessToken;
       }
       return null;
     } catch (err: any) {
-      if (err?.code !== 'auth/popup-closed-by-user') {
-        setAuthError(
-          err?.message || tx('Google-innloggingen ble avbrutt eller blokkert. Tillat sprettoppvinduer og prøv igjen.', 'Google sign-in was cancelled or blocked. Allow pop-ups and try again.')
-        );
+      // Closing the window, or opening it twice, is a choice and not an error
+      if (err?.code !== 'auth/popup-closed-by-user' && err?.code !== 'auth/cancelled-popup-request') {
+        setAuthError(explainGoogleError(err, lang));
+        if (sheetLoaded || isDemoMode) showGoogleProblem(tx('Ikke koblet til Google', 'Not connected to Google'), err);
       }
       return null;
     } finally {
@@ -858,16 +886,11 @@ const App: React.FC = () => {
         setSheetsAuthExpired(true);
         syncFailuresRef.current = 0;
       } else if (manual || (err instanceof SheetsAuthError && syncFailuresRef.current === 1)) {
-        setFeedback({
-          isOpen: true,
-          type: 'error',
-          title: lang === 'no' ? 'Kunne ikke synkronisere' : 'Could not sync',
-          message: `${
-            lang === 'no'
-              ? 'Endringene er lagret på denne enheten.'
-              : 'Your changes are saved on this device.'
-          } ${err?.message || ''}`.trim(),
-        });
+        showGoogleProblem(
+          tx('Kunne ikke synkronisere', 'Could not sync'),
+          err,
+          tx('Endringene er lagret på denne enheten.', 'Your changes are saved on this device.')
+        );
       }
     } finally {
       syncingRef.current = false;
@@ -971,7 +994,13 @@ const App: React.FC = () => {
           setAutoSetup('idle');
           return;
         }
-        setAutoSetupError(err?.message || null);
+        if (err instanceof SheetsAuthError && err.reason === 'missing-scope') {
+          // This access cannot be used, so the setup page asks for it again
+          requestConsentNextTime();
+          clearSheetsAccessToken();
+          setSheetsToken(null);
+        }
+        setAutoSetupError(explainGoogleError(err, lang));
         setAutoSetup('failed');
       });
   }, [user, sheetsToken, backendPref, connectedSheetId, invitedSheetId, showSheetSwitcher, autoSetup]);
@@ -1416,6 +1445,7 @@ const App: React.FC = () => {
         }}
         authLoading={authLoading}
         authError={authError}
+        isInvited={Boolean(invitedSheetId)}
       />
     );
   }
@@ -1459,13 +1489,16 @@ const App: React.FC = () => {
         savedSpreadsheetTitle={connectedSheetTitle}
         localWorkspace={localWorkspace}
         invitedSheetId={invitedSheetId}
-        setupError={autoSetupError}
+        setupError={autoSetupError || sheetLoadError}
+        signInError={authError}
         onRetryAutoSetup={
           autoSetup === 'failed'
             ? () => {
                 setAutoSetupError(null);
                 setAutoSetup('idle');
               }
+            : sheetLoadError
+            ? () => setSheetLoadError(null)
             : undefined
         }
         onLocalWorkspaceMoved={() => {
@@ -1477,6 +1510,7 @@ const App: React.FC = () => {
           switchBackendPreference('sheets');
           setAutoSetup('idle');
           setAutoSetupError(null);
+          setSheetLoadError(null);
           setInvitedSheetId(null);
           clearInviteFromUrl();
           setConnectedSheetId(spreadsheetId);

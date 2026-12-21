@@ -22,6 +22,9 @@ import {
   SheetConnectionInfo,
   SheetsAuthError,
 } from '../src/lib/googleSheetsService';
+import { explainGoogleError, type GoogleProblem } from '../src/lib/googleErrors';
+import { requestConsentNextTime } from '../src/lib/firebase';
+import { GoogleProblemText } from './GoogleProblemText';
 import { pickSpreadsheet } from '../src/lib/drivePicker';
 import type { WorkspaceData } from '../src/lib/workspaceMerge';
 import { useI18n } from '../src/lib/i18n';
@@ -35,7 +38,8 @@ interface GoogleSheetsSetupProps {
   localWorkspace: WorkspaceData | null;
   /** Set when the user opened a teammate's invite link. */
   invitedSheetId: string | null;
-  setupError: string | null;
+  setupError: GoogleProblem | null;
+  signInError: GoogleProblem | null;
   onRetryAutoSetup?: () => void;
   onLocalWorkspaceMoved: () => void;
   onReconnectGoogle: () => Promise<string | null>;
@@ -54,6 +58,7 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
   localWorkspace,
   invitedSheetId,
   setupError,
+  signInError,
   onRetryAutoSetup,
   onLocalWorkspaceMoved,
   onReconnectGoogle,
@@ -92,11 +97,17 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
   const [confirmInitOpen, setConfirmInitOpen] = useState(false);
 
   const [busy, setBusy] = useState(false);
-  const [needsReauth, setNeedsReauth] = useState(!accessToken);
-  const [error, setError] = useState<string | null>(setupError);
+  const [needsReauth, setNeedsReauth] = useState(!accessToken || setupError?.fix === 'reconnect');
+  const [error, setError] = useState<GoogleProblem | null>(setupError);
+
+  const shownError = error || signInError;
+  // After a failed automatic setup one button is usually enough; the forms are there on request
+  const [showForms, setShowForms] = useState(false);
+  const onlyRetry =
+    !showForms && !invitedSheetId && Boolean(onRetryAutoSetup) && setupError?.fix !== 'choose';
 
   const ensureToken = async (): Promise<string | null> => {
-    if (accessToken) return accessToken;
+    if (accessToken && !needsReauth) return accessToken;
     const refreshed = await onReconnectGoogle();
     if (!refreshed) {
       setNeedsReauth(true);
@@ -106,9 +117,12 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
     return refreshed;
   };
 
-  const reportError = (err: unknown, fallback: string) => {
-    if (err instanceof SheetsAuthError && err.status === 401) setNeedsReauth(true);
-    setError(err instanceof Error && err.message ? err.message : fallback);
+  const reportError = (err: unknown) => {
+    if (err instanceof SheetsAuthError && (err.reason === 'expired' || err.reason === 'missing-scope')) {
+      if (err.reason === 'missing-scope') requestConsentNextTime();
+      setNeedsReauth(true);
+    }
+    setError(explainGoogleError(err, lang));
   };
 
   /** Opens Google's file picker, limited to one file when a link was pasted. */
@@ -122,7 +136,7 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
       const picked = await pickSpreadsheet(token, { locale: lang, fileId });
       if (picked) setInspected(await inspectSpreadsheet(token, picked.id));
     } catch (err) {
-      reportError(err, tx('Kunne ikke åpne arket.', 'Could not open that Google Sheet.'));
+      reportError(err);
     } finally {
       setBusy(false);
     }
@@ -135,7 +149,10 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
 
     const id = extractSpreadsheetId(sheetUrlInput);
     if (!id) {
-      setError(tx('Lim inn hele lenken til Google-arket.', 'Paste the full link to the Google Sheet.'));
+      setError({
+        fix: 'choose',
+        message: tx('Lim inn hele lenken til Google-arket.', 'Paste the full link to the Google Sheet.'),
+      });
       return;
     }
 
@@ -145,11 +162,11 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
       if (!token) return;
       setInspected(await inspectSpreadsheet(token, id));
     } catch (err) {
-      if (err instanceof SheetsAuthError && (err.status === 403 || err.status === 404)) {
+      if (err instanceof SheetsAuthError && err.reason === 'no-access') {
         await handlePick(id); // Not opened with GodGlid on this account yet
         return;
       }
-      reportError(err, tx('Kunne ikke åpne arket.', 'Could not open that Google Sheet.'));
+      reportError(err);
     } finally {
       setBusy(false);
     }
@@ -191,11 +208,8 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
 
       if (moveLocal) onLocalWorkspaceMoved();
       onConnectedSheet({ spreadsheetId: info.spreadsheetId, title: info.title });
-    } catch (err: any) {
-      if (err instanceof SheetsAuthError && err.status === 401) {
-        setNeedsReauth(true);
-      }
-      setError(err?.message || tx('Klarte ikke å lage Google-arket.', 'Could not create the Google Sheet.'));
+    } catch (err) {
+      reportError(err);
     } finally {
       setBusy(false);
     }
@@ -227,11 +241,8 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
       });
 
       onConnectedSheet({ spreadsheetId: inspected.spreadsheetId, title: inspected.title });
-    } catch (err: any) {
-      if (err instanceof SheetsAuthError && err.status === 401) {
-        setNeedsReauth(true);
-      }
-      setError(err?.message || tx('Klarte ikke å lage fanene i Google-arket.', 'Could not initialize tabs in that Google Sheet.'));
+    } catch (err) {
+      reportError(err);
     } finally {
       setBusy(false);
     }
@@ -304,8 +315,8 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
                       });
                     }
                   }
-                } catch (err: any) {
-                  setError(err?.message || tx('Google ga ikke tilgang. Prøv igjen.', 'Google did not give access. Try again.'));
+                } catch (err) {
+                  reportError(err);
                 } finally {
                   setBusy(false);
                 }
@@ -316,7 +327,7 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
         )}
 
         {/* Mode Switch */}
-        <div className="px-6 pt-5">
+        <div className={onlyRetry ? 'hidden' : 'px-6 pt-5'}>
           <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B]">
             <button
               type="button"
@@ -350,19 +361,19 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
         </div>
 
         <div className="p-6 space-y-5">
-          {error && (
+          {shownError && (
             <div className="px-4 py-3 rounded-lg bg-red-500/10 border border-red-500/30 text-red-600 dark:text-red-400 text-xs font-medium">
-              {error}
+              <GoogleProblemText problem={shownError} />
             </div>
           )}
 
-          {onRetryAutoSetup && (
+          {onRetryAutoSetup && !needsReauth && (
             <button
               type="button"
               onClick={onRetryAutoSetup}
               className="w-full h-11 px-4 rounded-xl bg-[#059669] hover:bg-[#047857] text-white text-sm font-bold cursor-pointer"
             >
-              {tx('Prøv automatisk oppsett igjen', 'Try automatic setup again')}
+              {tx('Prøv igjen', 'Try again')}
             </button>
           )}
 
@@ -376,7 +387,7 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
               </p>
               <button
                 type="button"
-                disabled={busy || needsReauth}
+                disabled={busy}
                 onClick={() => handlePick(invitedSheetId)}
                 className="w-full h-11 px-4 rounded-xl bg-[#059669] hover:bg-[#047857] text-white text-sm font-bold cursor-pointer disabled:opacity-50"
               >
@@ -385,7 +396,15 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
             </div>
           )}
 
-          {tab === 'create' ? (
+          {onlyRetry ? (
+            <button
+              type="button"
+              onClick={() => setShowForms(true)}
+              className="w-full h-11 px-4 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] text-sm font-semibold cursor-pointer"
+            >
+              {tx('Lag eller velg arket selv', 'Create or choose the sheet yourself')}
+            </button>
+          ) : tab === 'create' ? (
             <div className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
