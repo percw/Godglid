@@ -377,7 +377,9 @@ export const TodayPanel: React.FC<TodayPanelProps> = ({ skis, sessions, onSelect
             <div key={label}>
               <dt className="text-sm font-semibold text-[#475569] dark:text-[#94A3B8]">{label}</dt>
               <dd className="mt-1">
-                <span className="block text-lg font-bold">{rec.best.id}</span>
+                <span className="block text-lg font-bold">
+                  {isTie(rec, 'cm') ? `${rec.best.id} ${tx('eller', 'or')} ${rec.runnerUp!.id}` : rec.best.id}
+                </span>
                 <span className="mt-1 flex flex-wrap items-center gap-2 text-sm">
                   {certaintyBadge(rec.certainty)} {leadText(rec, (id) => id, 'cm')}
                 </span>

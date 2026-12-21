@@ -532,7 +532,7 @@ export const SkiProfile: React.FC<SkiProfileProps> = ({
                           {result.diff_cm === 0 ? 'WIN' : `+${result.diff_cm} cm`}
                         </td>
                         <td className="py-2.5 px-3 text-[#475569] dark:text-[#94A3B8]">
-                          {result.grind || ski.grind || tx('ukjent slip', 'unknown grind')} · {term(session.track_state || 'Hard')}
+                          {result.grind || ski.grind || tx('ukjent slip', 'unknown grind')} · {term(session.track_state || 'Unlogged')}
                         </td>
                       </tr>
                     ))}

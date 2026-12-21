@@ -607,7 +607,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                           {tx('Best: ', 'Best: ')}{winnerLabel}
                         </div>
                         <div className="text-[11px] text-[#94A3B8] font-mono">
-                          {term(s.track_state || s.snow_type)}
+                          {s.track_state || s.snow_type !== 'Unknown' ? term(s.track_state || s.snow_type) : ''}
                         </div>
                       </div>
                     </button>

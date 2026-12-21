@@ -209,9 +209,9 @@ export const CsvImporterModal: React.FC<CsvImporterModalProps> = ({
           air_temp: parseNum(getCell(r, sessMap.air_temp)),
           snow_temp: parseNum(getCell(r, sessMap.snow_temp)),
           humidity: parseNum(getCell(r, sessMap.humidity)),
-          snow_type: 'Transformed',
-          grain_shape: 'Fine',
-          track_state: 'Hard',
+          snow_type: 'Unknown',
+          grain_shape: null,
+          track_state: null,
           notes: getCell(r, sessMap.notes) || `Imported from ${fileName || 'CSV'}`,
           results: [],
         });

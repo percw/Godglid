@@ -1910,6 +1910,7 @@ const App: React.FC = () => {
               athletes={athletes}
               testers={testers}
               waxInventory={waxInventory}
+              sessions={sessions}
               onSaveSession={handleSaveSession}
               onAddSkis={handleAddSkis}
               onOpenQrScan={(cb) => setQrScannerCallback(() => cb)}

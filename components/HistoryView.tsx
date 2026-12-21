@@ -467,7 +467,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                       <td className="py-3 px-4 font-mono text-xs tabular-nums text-[#475569] dark:text-[#94A3B8]">
                         {s.air_temp !== null ? `${s.air_temp}°C` : '—'} ·{' '}
                         {s.humidity !== null ? `${s.humidity}%` : '—'} ·{' '}
-                        {term(s.track_state || s.snow_type)}
+                        {s.track_state ? term(s.track_state) : s.snow_type && s.snow_type !== 'Unknown' ? term(s.snow_type) : '—'}
                       </td>
                       <td className="py-3 px-4 font-mono text-xs font-bold text-[#059669] dark:text-[#10B981]">
                         {winnerText}
