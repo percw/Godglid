@@ -225,7 +225,7 @@ export const FleetView: React.FC<FleetViewProps> = ({
                     : 'text-[#475569] dark:text-[#94A3B8]'
                 }`}
               >
-                {t}
+                {t === 'ALL' ? tx('Alle', 'All') : term(t)}
               </button>
             ))}
           </div>
@@ -298,7 +298,7 @@ export const FleetView: React.FC<FleetViewProps> = ({
             <table className="w-full text-left border-collapse min-w-[760px]">
               <thead>
                 <tr className="border-b border-[#E2E8F0] dark:border-[#1E293B] bg-[#F7F9FC] dark:bg-[#161F30] text-[11px] font-mono uppercase tracking-wider text-[#475569] dark:text-[#94A3B8]">
-                  <th className="py-3 px-4 w-10">H2H</th>
+                  <th className="py-3 px-4 w-10">{tx('Velg', 'Pick')}</th>
                   <th className="py-3 px-4">{tx('Par', 'Pair & Spec')}</th>
                   <th className="py-3 px-4">{tx('Slip', 'Grind')}</th>
                   <th className="py-3 px-4">{tx('Spenn (FA / HR / P1-P2)', 'Camber (FA / HR / P1-P2)')}</th>

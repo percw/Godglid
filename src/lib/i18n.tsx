@@ -38,15 +38,15 @@ const DICTIONARY: Record<string, { en: string; no: string }> = {
 
   // Race Lab & Weather
   'racelab.title': { en: '2027 Race Lab & Predictor', no: '2027 Rennlab & Prognose' },
-  'racelab.kicker': { en: 'Unified 2027 World Cup Prediction Engine', no: 'Samlet 2027 Verdenscup-prognosemotor' },
+  'racelab.kicker': { en: 'Before the race', no: 'Før rennet' },
   'racelab.subtitle': {
-    en: 'Empirical Bayes kernel weighting over temperature, humidity, snow grain, track state, venue & recency.',
-    no: 'Empirisk Bayes-vekting på temperatur, luftfuktighet, snøkorn, føre, stadion og ferskhet.',
+    en: 'Pick a venue and conditions, and see which skis, grinds and wax your tests point to.',
+    no: 'Velg sted og føre, og se hvilke ski, slip og smøring testene dine peker på.',
   },
   'racelab.printBrief': { en: 'Print Race Brief', no: 'Skriv ut rennbrief' },
   'racelab.compareTop': { en: 'Compare Top', no: 'Sammenlign topp' },
   'racelab.addToBag': { en: 'Pack Top Picks', no: 'Pakk i skibag' },
-  'racelab.weatherTitle': { en: 'Live Hourly Venue Forecast', no: 'Direkte timevarsel for arena' },
+  'racelab.weatherTitle': { en: 'Live Hourly Venue Forecast', no: 'Varsel time for time' },
   'racelab.weatherSubtitle': {
     en: 'Tap a race-window hour to load air, snow, humidity & track conditions automatically.',
     no: 'Trykk på et klokkeslett for å laste luft, snø, fuktighet og føre automatisk.',
@@ -193,6 +193,14 @@ const TERMS: Record<string, string> = {
   All: 'Alle',
   Unlogged: 'Ikke ført',
   Unknown: 'Ukjent',
+  Clear: 'Klart',
+  Cloudy: 'Skyet',
+  Overcast: 'Overskyet',
+  Fog: 'Tåke',
+  'Rain / Sleet': 'Regn eller sludd',
+  Snowfall: 'Snø',
+  'Snow Showers': 'Snøbyger',
+  Showers: 'Regnbyger',
 };
 
 export function useI18n() {

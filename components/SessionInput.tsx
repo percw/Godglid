@@ -22,7 +22,7 @@ import { Athlete, Ski, Tester, TestResult, TestSession } from '../types';
 import { useI18n } from '../src/lib/i18n';
 import { buildSheetOcrPrompt, ParsedAiSheetResult } from '../src/lib/aiBridgeService';
 import { knockoutResults, knockoutRounds } from '../src/lib/knockout';
-import { loadTestDraft, saveTestDraft } from '../src/lib/testDraft';
+import { loadBlindDraft, loadTestDraft, saveTestDraft } from '../src/lib/testDraft';
 import { fetchLocalWeather } from '../src/lib/weatherService';
 import { Card } from './Card';
 import { BlindTestRunner } from './BlindTestRunner';
@@ -37,6 +37,8 @@ interface SessionInputProps {
   onAddSkis?: (newSkis: Ski[]) => Promise<void> | void;
   onOpenQrScan?: (onScanned: (skiId: string) => void) => void;
   onShareSessionToCommunity?: (sessionId: string) => void;
+  /** Places from earlier tests, suggested while typing. */
+  knownPlaces?: string[];
   /** Pairs to test, chosen on the front page. */
   presetSkiIds?: string[];
 }
@@ -64,8 +66,9 @@ export const SessionInput: React.FC<SessionInputProps> = ({
   onOpenQrScan,
   onShareSessionToCommunity,
   presetSkiIds,
+  knownPlaces = [],
 }) => {
-  const { lang, t, tx } = useI18n();
+  const { lang, t, tx, term } = useI18n();
   const [draft] = useState(loadTestDraft);
   const draftInProgress = !!draft && (draft.results.length > 0 || draft.knockout.slots.some(Boolean));
   const presetSkis = (presetSkiIds || [])
@@ -82,7 +85,12 @@ export const SessionInput: React.FC<SessionInputProps> = ({
       is_race_pair: i === 0,
     }));
   const [showDraftNotice, setShowDraftNotice] = useState(draftInProgress);
-  const [mode, setMode] = useState<InputMode>(draftInProgress ? (draft.mode as InputMode) : 'glide');
+  const [mode, setMode] = useState<InputMode>(() =>
+    draftInProgress ? (draft.mode as InputMode) : loadBlindDraft() && !presetSkis.length ? 'blind' : 'glide'
+  );
+  // On a phone the less used fields are folded away, so the test itself is close
+  const [showMoreConditions, setShowMoreConditions] = useState(false);
+  const moreConditionsClass = showMoreConditions ? '' : 'hidden sm:block';
   const [gloveMode, setGloveMode] = useState(false);
   const [aiBridgeOpen, setAiBridgeOpen] = useState(false);
   const [lastSavedSessionId, setLastSavedSessionId] = useState<string | null>(null);
@@ -714,6 +722,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
               type="text"
               value={location}
               onChange={(e) => setLocation(e.target.value)}
+              list="known-places"
               className="w-full h-10 px-3 rounded-lg bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B]"
             />
           </div>
@@ -752,7 +761,17 @@ export const SessionInput: React.FC<SessionInputProps> = ({
               className="w-full h-10 px-2.5 rounded-lg bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B] font-mono"
             />
           </div>
-          <div>
+          <button
+            type="button"
+            aria-expanded={showMoreConditions}
+            onClick={() => setShowMoreConditions((v) => !v)}
+            className="sm:hidden col-span-2 h-11 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] text-sm font-semibold cursor-pointer"
+          >
+            {showMoreConditions
+              ? tx('Vis færre felt', 'Show fewer fields')
+              : tx('Fuktighet, snø, spor og tester', 'Humidity, snow, track and tester')}
+          </button>
+          <div className={moreConditionsClass}>
             <label className="block font-semibold text-[#475569] dark:text-[#94A3B8] mb-1">
               {tx('Fukt (%)', 'Humid (%)')}
             </label>
@@ -763,7 +782,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
               className="w-full h-10 px-2.5 rounded-lg bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B] font-mono"
             />
           </div>
-          <div>
+          <div className={moreConditionsClass}>
             <label className="block font-semibold text-[#475569] dark:text-[#94A3B8] mb-1">
               {tx('Snøkorn', 'Grain')}
             </label>
@@ -778,7 +797,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
               <option value="Faceted">{tx('Kantkornet', 'Faceted')}</option>
             </select>
           </div>
-          <div className="col-span-2 sm:col-span-2">
+          <div className={`${moreConditionsClass} col-span-2 sm:col-span-2`}>
             <label className="block font-semibold text-[#475569] dark:text-[#94A3B8] mb-1">
               {tx('Spor', 'Track State')}
             </label>
@@ -794,7 +813,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
               <option value="Powder">{tx('Puddersnø', 'Powder')}</option>
             </select>
           </div>
-          <div className="col-span-2 sm:col-span-2">
+          <div className={`${moreConditionsClass} col-span-2 sm:col-span-2`}>
             <label className="block font-semibold text-[#475569] dark:text-[#94A3B8] mb-1">
               {tx('Snøtype', 'Snow Type')}
             </label>
@@ -810,7 +829,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
               <option value="Dry">{tx('Tørr og kald', 'Dry Cold')}</option>
             </select>
           </div>
-          <div className="col-span-2 sm:col-span-4">
+          <div className={`${moreConditionsClass} col-span-2 sm:col-span-4`}>
             <label className="block font-semibold text-[#475569] dark:text-[#94A3B8] mb-1">
               {tx('Tester', 'Tester / Service Tech')}
             </label>
@@ -821,6 +840,11 @@ export const SessionInput: React.FC<SessionInputProps> = ({
               list="tester-pool"
               className="w-full h-10 px-3 rounded-lg bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B]"
             />
+            <datalist id="known-places">
+              {knownPlaces.map((place) => (
+                <option key={place} value={place} />
+              ))}
+            </datalist>
             <datalist id="kick-wax-pool">
               {waxInventory.map((w) => (
                 <option key={w} value={w} />
@@ -1219,7 +1243,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
                           {ski.nickname ? ski.nickname : `#${ski.id}`}
                         </div>
                         <div className="text-[11px] font-mono text-[#475569] dark:text-[#94A3B8] truncate">
-                          {ski.grind || 'Base'} · {ski.construction}
+                          {ski.grind || tx('ukjent slip', 'unknown grind')} · {term(ski.construction)}
                         </div>
                       </button>
                     ))}

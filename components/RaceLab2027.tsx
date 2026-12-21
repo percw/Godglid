@@ -432,7 +432,7 @@ export const RaceLab2027: React.FC<RaceLab2027Props> = ({
                         {tx('Snø ', 'Snow ')}{slot.estimatedSnowTemp}° · {slot.humidity}{tx('% fukt', '% RH')}
                       </div>
                       <div className="flex items-center justify-between text-[10px] text-[#64748B] mt-1">
-                        <span className="truncate">{slot.derivedTrack}</span>
+                        <span className="truncate">{term(slot.derivedTrack)}</span>
                         <span className="inline-flex items-center gap-0.5 font-mono">
                           <Wind size={9} /> {slot.windKmh}
                         </span>

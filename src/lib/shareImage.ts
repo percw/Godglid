@@ -1,8 +1,29 @@
 import type { Ski, TestSession } from '../../types';
+import type { SeasonSummary } from './season';
 
 const WIDTH = 1080;
 const ROW_HEIGHT = 104;
 const MAX_ROWS = 8;
+
+const font = (size: number, weight = 700) => `${weight} ${size}px "DM Sans", system-ui, sans-serif`;
+
+async function createCanvas(height: number) {
+  await document.fonts?.ready;
+  const canvas = document.createElement('canvas');
+  canvas.width = WIDTH;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Canvas is not available');
+  ctx.fillStyle = '#0B0F17';
+  ctx.fillRect(0, 0, WIDTH, height);
+  return { canvas, ctx };
+}
+
+function toPng(canvas: HTMLCanvasElement): Promise<Blob> {
+  return new Promise((resolve, reject) =>
+    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('Could not create the image'))), 'image/png')
+  );
+}
 
 function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
   ctx.beginPath();
@@ -22,18 +43,8 @@ export async function renderResultImage(session: TestSession, skis: Ski[], lang:
   const tx = (no: string, en: string) => (lang === 'no' ? no : en);
   const isKick = session.protocol === 'Kick' && session.session_type !== 'Product';
   const rows = [...session.results].sort((a, b) => a.rank - b.rank).slice(0, MAX_ROWS);
-  const height = 420 + rows.length * ROW_HEIGHT + 120;
-  const font = (size: number, weight = 700) => `${weight} ${size}px "DM Sans", system-ui, sans-serif`;
-
-  await document.fonts?.ready;
-  const canvas = document.createElement('canvas');
-  canvas.width = WIDTH;
-  canvas.height = height;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('Canvas is not available');
-
-  ctx.fillStyle = '#0B0F17';
-  ctx.fillRect(0, 0, WIDTH, height);
+  const height = 320 + rows.length * ROW_HEIGHT + 130;
+  const { canvas, ctx } = await createCanvas(height);
 
   ctx.fillStyle = '#00D2FF';
   ctx.font = font(34);
@@ -73,7 +84,7 @@ export async function renderResultImage(session: TestSession, skis: Ski[], lang:
     const y = 320 + i * ROW_HEIGHT;
     const ski = skis.find((s) => s.id === r.ski_id);
     const name = session.session_type === 'Product' ? r.product_name || `#${r.bib}` : ski?.nickname || `#${r.ski_id}`;
-    const share = isKick ? (r.kick_score ?? 0) / 10 : 1 - (0.75 * (r.diff_cm || 0)) / maxGap;
+    const share = isKick ? (r.kick_score ?? 0) / 10 : r.diff_cm ? 0.8 - (0.55 * r.diff_cm) / maxGap : 1;
 
     ctx.fillStyle = '#161F30';
     roundRect(ctx, 64, y, WIDTH - 128, ROW_HEIGHT - 16, 20);
@@ -102,15 +113,79 @@ export async function renderResultImage(session: TestSession, skis: Ski[], lang:
   ctx.font = font(30, 500);
   ctx.fillText(tx('Testet med GodGlid, gratis for alle', 'Tested with GodGlid, free for everyone'), 64, height - 60);
 
-  return new Promise((resolve, reject) =>
-    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('Could not create the image'))), 'image/png')
-  );
+  return toPng(canvas);
+}
+
+/** The season on one tall picture, sized for a phone story. */
+export async function renderSeasonImage(season: SeasonSummary, skis: Ski[], lang: 'no' | 'en'): Promise<Blob> {
+  const tx = (no: string, en: string) => (lang === 'no' ? no : en);
+  const name = (id: string) => skis.find((s) => s.id === id)?.nickname || `#${id}`;
+  const number = (n: number) => n.toLocaleString(lang === 'no' ? 'nb-NO' : 'en-GB');
+  const height = 1920;
+  const { canvas, ctx } = await createCanvas(height);
+  const line = (text: string, y: number, size: number, color: string, weight = 700, x = 80, maxWidth = WIDTH - 160) => {
+    ctx.fillStyle = color;
+    ctx.font = font(size, weight);
+    ctx.fillText(fitText(ctx, text, maxWidth), x, y);
+  };
+
+  line('GodGlid', 150, 44, '#00D2FF', 800);
+  line(tx('Sesongen din', 'Your season'), 280, 110, '#FFFFFF', 800);
+  line(`${season.startYear}/${String(season.startYear + 1).slice(2)}`, 350, 48, '#94A3B8', 500);
+
+  const stats: [number, string][] = [
+    [season.tests, season.tests === 1 ? tx('test', 'test') : tx('tester', 'tests')],
+    [season.pairs, tx('par testet', 'pairs tested')],
+    [season.places, season.places === 1 ? tx('sted', 'place') : tx('steder', 'places')],
+  ];
+  stats.forEach(([value, label], i) => {
+    line(String(value), 560, 130, '#FFFFFF', 800, 80 + i * 315, 290);
+    line(label, 620, 38, '#94A3B8', 500, 80 + i * 315, 290);
+  });
+
+  if (season.topSki) {
+    ctx.fillStyle = '#0066FF';
+    roundRect(ctx, 64, 740, WIDTH - 128, 430, 48);
+    line(tx('Sesongens ski', 'Skis of the season'), 830, 42, '#FFFFFF', 700, 120, WIDTH - 240);
+    line(name(season.topSki.id), 1000, 150, '#FFFFFF', 800, 120, WIDTH - 240);
+    line(
+      tx(
+        `Vant ${season.topSki.wins} av ${season.topSki.tests} glidtester`,
+        `Won ${season.topSki.wins} of ${season.topSki.tests} glide tests`
+      ),
+      1100,
+      44,
+      '#FFFFFF',
+      500,
+      120,
+      WIDTH - 240
+    );
+  }
+
+  let y = season.topSki ? 1300 : 800;
+  const fact = (label: string, value: string) => {
+    line(label, y, 38, '#94A3B8', 500);
+    line(value, y + 70, 56, '#FFFFFF', 800);
+    y += 200;
+  };
+  if (season.closest) {
+    const { winner, loser, gapCm } = season.closest;
+    fact(
+      tx('Jevneste oppgjør', 'Closest battle'),
+      tx(`${name(winner)} slo ${name(loser)} med ${number(gapCm)} cm`, `${name(winner)} beat ${name(loser)} by ${number(gapCm)} cm`)
+    );
+  }
+  if (season.coldest) {
+    fact(tx('Kaldeste test', 'Coldest test'), `${number(season.coldest.temp)} °C, ${season.coldest.location}`);
+  }
+  line(tx('Testet med GodGlid, gratis for alle', 'Tested with GodGlid, free for everyone'), height - 90, 34, '#94A3B8', 500);
+
+  return toPng(canvas);
 }
 
 /** Opens the phone's share menu, or downloads the picture where sharing files is not supported. */
-export async function shareResultImage(session: TestSession, skis: Ski[], lang: 'no' | 'en'): Promise<void> {
-  const blob = await renderResultImage(session, skis, lang);
-  const file = new File([blob], `godglid-${session.date}.png`, { type: 'image/png' });
+export async function shareImage(blob: Blob, fileName: string): Promise<void> {
+  const file = new File([blob], fileName, { type: 'image/png' });
   if (navigator.canShare?.({ files: [file] })) {
     try {
       await navigator.share({ files: [file] });

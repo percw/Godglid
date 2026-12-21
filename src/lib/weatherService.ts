@@ -180,25 +180,66 @@ export async function fetchVenueHourlyForecast(
   }
 }
 
+export interface LocalWeather {
+  latitude: number;
+  longitude: number;
+  airTemp: number;
+  humidity: number | null;
+}
+
 /** Air temperature and humidity where the user stands. `denied` means the browser gave no position. */
-export async function fetchLocalWeather(): Promise<{ airTemp: number; humidity: number | null } | 'denied'> {
+export async function fetchLocalWeather(): Promise<LocalWeather | 'denied'> {
   const position = await new Promise<GeolocationPosition | null>((resolve) => {
     if (!navigator.geolocation) return resolve(null);
     navigator.geolocation.getCurrentPosition(resolve, () => resolve(null), { timeout: 8000 });
   });
   if (!position) return 'denied';
   // Two decimals is about 1 km: enough for weather, without sending the exact position
-  const { latitude, longitude } = position.coords;
+  const latitude = Number(position.coords.latitude.toFixed(2));
+  const longitude = Number(position.coords.longitude.toFixed(2));
   const resp = await fetch(
-    `https://api.open-meteo.com/v1/forecast?latitude=${latitude.toFixed(2)}&longitude=${longitude.toFixed(2)}` +
+    `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}` +
       '&current=temperature_2m,relative_humidity_2m'
   );
   if (!resp.ok) throw new Error(`Weather API error (${resp.status})`);
   const { current } = await resp.json();
   if (typeof current?.temperature_2m !== 'number') throw new Error('Weather API returned no temperature');
   return {
+    latitude,
+    longitude,
     airTemp: current.temperature_2m,
     humidity:
       typeof current.relative_humidity_2m === 'number' ? Math.round(current.relative_humidity_2m) : null,
   };
+}
+
+const PLACE_KEY = 'godglid_weather_place_v1';
+
+export interface DayForecast {
+  dateKey: string;
+  airTemp: number;
+  snowfallCm: number;
+}
+
+/** One line per day, taken at 10:00 or the first later hour that has not passed. */
+export function pickDailyForecast(days: VenueForecastResponse['days'], nowLocalIso: string): DayForecast[] {
+  return days.flatMap(({ dateKey, slots, totalSnowCm }) => {
+    const slot = slots.find((s) => s.hourLabel >= '10:00' && s.isoTime >= nowLocalIso);
+    return slot ? [{ dateKey, airTemp: slot.airTemp, snowfallCm: totalSnowCm }] : [];
+  });
+}
+
+/** Forecast for the place the user last asked about. The place is kept on this device only. */
+export async function fetchLocalForecast(place?: { latitude: number; longitude: number }): Promise<DayForecast[]> {
+  let target = place;
+  try {
+    if (place) localStorage.setItem(PLACE_KEY, JSON.stringify({ latitude: place.latitude, longitude: place.longitude }));
+    else target = JSON.parse(localStorage.getItem(PLACE_KEY) || 'null') ?? undefined;
+  } catch {
+    // Storage is blocked; the forecast still works for this visit
+  }
+  if (!target) return [];
+  const { latitude, longitude } = target;
+  const { days } = await fetchVenueHourlyForecast(`here_${latitude}_${longitude}`, latitude, longitude);
+  return pickDailyForecast(days, new Date().toLocaleString('sv-SE').replace(' ', 'T').slice(0, 16));
 }

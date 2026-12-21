@@ -105,7 +105,7 @@ npm run build   # Deploy dist/ to GitHub Pages, Netlify, or Vercel`;
         <div className="p-4 rounded-xl bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B] space-y-2">
           <div className="flex items-center gap-2 font-display font-bold text-sm">
             <ShieldCheck size={16} className="text-[#059669] dark:text-[#10B981]" />
-            {lang === 'no' ? 'Garanti mot hemmelighetslekkasje' : 'Zero-Secret Privacy Guarantee'}
+            {lang === 'no' ? 'Dine data er private' : 'Your data is private'}
           </div>
           <p className="text-xs text-[#475569] dark:text-[#94A3B8] leading-relaxed">
             {lang === 'no'

@@ -39,3 +39,25 @@ export function saveTestDraft(draft: Omit<TestDraft, 'savedAt'>): void {
     // Storage is full or blocked; the test is still on screen
   }
 }
+
+const BLIND_KEY = 'godglid_blind_draft_v1';
+
+/** A blind test under way, including which pair hides behind each letter. */
+export function loadBlindDraft<T extends object>(): T | null {
+  try {
+    const draft = JSON.parse(localStorage.getItem(BLIND_KEY) || 'null');
+    return draft && Date.now() - draft.savedAt <= MAX_AGE_MS ? draft : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Null removes the draft. */
+export function saveBlindDraft(draft: object | null): void {
+  try {
+    if (draft) localStorage.setItem(BLIND_KEY, JSON.stringify({ ...draft, savedAt: Date.now() }));
+    else localStorage.removeItem(BLIND_KEY);
+  } catch {
+    // Storage is full or blocked; the test is still on screen
+  }
+}

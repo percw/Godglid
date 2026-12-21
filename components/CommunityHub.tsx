@@ -118,7 +118,7 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
         <div>
           <p className="text-xs font-mono text-[#0066FF] dark:text-[#00D2FF] font-semibold">
             {lang === 'no'
-              ? 'Gi-for-å-få fellesskap · Anonymisert telemetri · Kun Google-konto'
+              ? 'Del en test, se alle andres'
               : 'Give-to-Get Network · Anonymized Telemetry · Google Account Only'}
           </p>
           <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight mt-0.5">
@@ -228,8 +228,8 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
                 <div className="inline-flex items-center gap-2 text-xs font-mono font-bold text-[#D97706] dark:text-[#F59E0B]">
                   <Lock size={14} />
                   {lang === 'no'
-                    ? 'GI-FOR-Å-FÅ SIKKERHETSPORT (HÅNDHEVET I DATABASEN)'
-                    : 'GIVE-TO-GET GATE (DATABASE ENFORCED)'}
+                    ? 'Åpnes når du har delt én test'
+                    : 'Opens when you have shared one test'}
                 </div>
                 <h2 className="font-display text-xl sm:text-2xl font-extrabold tracking-tight">
                   {lang === 'no'
@@ -367,7 +367,7 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
                           </div>
                           <div className="font-mono text-[11px] text-[#475569] dark:text-[#94A3B8]">
                             {teaser.sessionType === 'Product'
-                              ? teaser.productCategory || 'Product'
+                              ? term(teaser.productCategory || 'Product')
                               : tx('Ski og slip', 'Skis and grind')}{' '}
                             · {term(teaser.technique)} · {teaser.contributorAlias}
                           </div>
@@ -675,7 +675,7 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
                             </span>
                           </div>
                           <div className="text-xs font-mono text-[#475569] dark:text-[#94A3B8] tabular-nums">
-                            {t.date} · {t.sessionType === 'Product' ? t.productCategory || 'Product' : 'Grind/Fleet'} ·{' '}
+                            {t.date} · {t.sessionType === 'Product' ? term(t.productCategory || 'Product') : tx('Ski og slip', 'Skis and grind')} ·{' '}
                             {term(t.technique)} ·{' '}
                             {t.airTemp !== null ? `${t.airTemp}°C` : '—'} /{' '}
                             {t.snowTemp !== null ? `${t.snowTemp}°C` : '—'} ·{' '}

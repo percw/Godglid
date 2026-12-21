@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { X, Printer, Edit2, Image as ImageIcon, Save, Star, Share2 } from 'lucide-react';
 import { Ski, TestSession } from '../types';
-import { shareResultImage } from '../src/lib/shareImage';
+import { renderResultImage, shareImage } from '../src/lib/shareImage';
 import { useI18n } from '../src/lib/i18n';
 
 interface TestDetailViewProps {
@@ -30,7 +30,7 @@ export const TestDetailView: React.FC<TestDetailViewProps> = ({
   const handleShareImage = async () => {
     setShareError('');
     try {
-      await shareResultImage(draft, skis, lang);
+      await shareImage(await renderResultImage(draft, skis, lang), `godglid-${draft.date}.png`);
     } catch {
       setShareError(tx('Klarte ikke å lage bildet. Prøv igjen.', 'Could not create the image. Try again.'));
     }

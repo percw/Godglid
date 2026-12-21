@@ -8,7 +8,10 @@ import {
   FileJson,
   FileSpreadsheet,
   Share2,
+  Trophy,
 } from 'lucide-react';
+import { summarizeSeason } from '../src/lib/season';
+import { SeasonModal } from './SeasonModal';
 import { Athlete, Ski, TeamBackupPayload, TeamProfile, Tester, TestSession } from '../types';
 import { Card } from './Card';
 import { useI18n } from '../src/lib/i18n';
@@ -39,6 +42,8 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   onShareSessionToCommunity,
 }) => {
   const { tx, term } = useI18n();
+  const [seasonOpen, setSeasonOpen] = useState(false);
+  const season = useMemo(() => summarizeSeason(sessions), [sessions]);
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState<'ALL' | 'Fleet' | 'Product'>('ALL');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -258,6 +263,8 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
 
   return (
     <div className="space-y-6">
+      {season && seasonOpen && <SeasonModal summary={season} skis={skis} onClose={() => setSeasonOpen(false)} />}
+
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -270,6 +277,15 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {season && (
+            <button
+              type="button"
+              onClick={() => setSeasonOpen(true)}
+              className="h-9 px-3.5 rounded-lg bg-[#0E1726] dark:bg-[#F1F5F9] text-white dark:text-[#0E1726] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Trophy size={14} /> {tx('Sesongen din', 'Your season')}
+            </button>
+          )}
           <button
             type="button"
             onClick={handleExportCsv}
@@ -345,7 +361,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                   : 'text-[#475569] dark:text-[#94A3B8]'
               }`}
             >
-              {t}
+              {t === 'ALL' ? tx('Alle', 'All') : t === 'Fleet' ? tx('Ski', 'Skis') : tx('Produkt', 'Product')}
             </button>
           ))}
         </div>

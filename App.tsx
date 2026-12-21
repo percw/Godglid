@@ -1856,6 +1856,7 @@ const App: React.FC = () => {
               onOpenQrScan={(cb) => setQrScannerCallback(() => cb)}
               onShareSessionToCommunity={(sessionId) => setPublishModalSessionId(sessionId)}
               presetSkiIds={testPreset}
+              knownPlaces={Array.from(new Set(sessions.map((s) => s.location)))}
             />
           )}
 

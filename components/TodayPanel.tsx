@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Loader2, MapPin, Plus } from 'lucide-react';
 import type { Ski, TestSession } from '../types';
 import { useI18n } from '../src/lib/i18n';
@@ -12,7 +12,7 @@ import {
   type Certainty,
   type Recommendation,
 } from '../src/lib/recommend';
-import { fetchLocalWeather } from '../src/lib/weatherService';
+import { fetchLocalForecast, fetchLocalWeather, type DayForecast } from '../src/lib/weatherService';
 import { Badge } from './Badge';
 import { Card } from './Card';
 import { RangeSlider } from './RangeSlider';
@@ -39,6 +39,14 @@ export const TodayPanel: React.FC<TodayPanelProps> = ({ skis, sessions, onSelect
     chosenTechnique ?? (skis.some((s) => s.is_active && s.technique === 'Skate') || skis.length === 0 ? 'Skate' : 'Classic');
   const [loading, setLoading] = useState(false);
   const [weatherNote, setWeatherNote] = useState('');
+  const [forecast, setForecast] = useState<DayForecast[]>([]);
+
+  // Shows the coming days right away for anyone who has used the weather here before
+  useEffect(() => {
+    fetchLocalForecast()
+      .then(setForecast)
+      .catch(() => undefined);
+  }, []);
 
   const glide = useMemo(() => recommendGlide(skis, sessions, technique, temp), [skis, sessions, technique, temp]);
   const kick = useMemo(
@@ -52,6 +60,14 @@ export const TodayPanel: React.FC<TodayPanelProps> = ({ skis, sessions, onSelect
   const structure = useMemo(() => recommendProduct(sessions, 'Structure', temp), [sessions, temp]);
   const glider = useMemo(() => recommendProduct(sessions, 'Paraffin', temp), [sessions, temp]);
   const topping = useMemo(() => recommendProduct(sessions, 'Topping', temp), [sessions, temp]);
+  const week = useMemo(
+    () =>
+      forecast.map((day) => ({
+        ...day,
+        best: recommendGlide(skis, sessions, technique, clampTemp(day.airTemp))?.best.id,
+      })),
+    [forecast, skis, sessions, technique]
+  );
   const next = useMemo(() => suggestNextTest(skis, technique, glide), [skis, technique, glide]);
 
   const skiName = (id: string) => skis.find((s) => s.id === id)?.nickname || `#${id}`;
@@ -67,6 +83,7 @@ export const TodayPanel: React.FC<TodayPanelProps> = ({ skis, sessions, onSelect
         setWeatherNote(tx('Fikk ikke posisjonen din. Dra i temperaturen selv.', 'Could not get your position. Set the temperature yourself.'));
       } else {
         setChosenTemp(clampTemp(weather.airTemp));
+        setForecast(await fetchLocalForecast(weather));
       }
     } catch {
       setWeatherNote(tx('Fikk ikke hentet været. Dra i temperaturen selv.', 'Could not load the weather. Set the temperature yourself.'));
@@ -172,6 +189,44 @@ export const TodayPanel: React.FC<TodayPanelProps> = ({ skis, sessions, onSelect
         </button>
       </div>
       {weatherNote && <p className="mt-2 text-sm text-[#D97706] dark:text-[#F59E0B]">{weatherNote}</p>}
+
+      {week.length > 0 && (
+        <div className="mt-5">
+          <p className="text-sm font-semibold text-[#475569] dark:text-[#94A3B8]">
+            {tx('Beste glid de neste dagene', 'Best glide the next days')}
+          </p>
+          <div className="mt-2 flex gap-2 overflow-x-auto no-scrollbar">
+            {week.map((day) => {
+              const active = temp === clampTemp(day.airTemp);
+              return (
+                <button
+                  key={day.dateKey}
+                  type="button"
+                  onClick={() => setChosenTemp(clampTemp(day.airTemp))}
+                  className={`min-w-[6.5rem] flex-1 p-3 rounded-xl border text-left cursor-pointer ${
+                    active
+                      ? 'border-[#0066FF] dark:border-[#00D2FF] bg-[#0066FF]/5 dark:bg-[#00D2FF]/10'
+                      : 'border-[#E2E8F0] dark:border-[#1E293B]'
+                  }`}
+                >
+                  <span className="block text-sm capitalize">
+                    {new Date(`${day.dateKey}T12:00:00`).toLocaleDateString(lang === 'no' ? 'nb-NO' : 'en-GB', {
+                      weekday: 'long',
+                    })}
+                  </span>
+                  <span className="block mt-1 text-lg font-extrabold truncate">
+                    {day.best ? skiName(day.best) : '–'}
+                  </span>
+                  <span className="block text-sm text-[#475569] dark:text-[#94A3B8]">
+                    {degrees(Math.round(day.airTemp))}
+                    {day.snowfallCm >= 0.5 ? tx(`, ${number(day.snowfallCm)} cm snø`, `, ${number(day.snowfallCm)} cm snow`) : ''}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <div className={`grid gap-6 ${technique === 'Classic' ? 'sm:grid-cols-2' : ''}`}>

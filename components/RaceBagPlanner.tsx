@@ -168,7 +168,7 @@ export const RaceBagPlanner: React.FC<RaceBagPlannerProps> = ({
       <div className="no-print flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <p className="text-xs font-mono uppercase tracking-[0.14em] text-[#059669] dark:text-[#10B981] font-semibold">
-            {lang === 'no' ? 'Smørebuss & Rennforberedelse' : 'Wax-Truck Prep & Travel Logistics'}
+            {lang === 'no' ? 'Pakk til renn' : 'Pack for a race'}
           </p>
           <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight mt-0.5">
             {t('bags.title')}

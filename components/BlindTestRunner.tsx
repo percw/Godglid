@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   EyeOff,
   Eye,
@@ -15,6 +15,7 @@ import {
   Wind,
 } from 'lucide-react';
 import { Ski, TestResult } from '../types';
+import { loadBlindDraft, saveBlindDraft } from '../src/lib/testDraft';
 import { useI18n } from '../src/lib/i18n';
 import { Card } from './Card';
 
@@ -42,6 +43,15 @@ interface BlindTestRunnerProps {
   }) => Promise<void> | void;
 }
 
+interface BlindDraft {
+  targetType: 'Fleet' | 'Product';
+  phase: 'blind' | 'revealed';
+  entries: BlindEntry[];
+  runs: Array<Record<string, number>>;
+  feelings: Record<string, number>;
+  activeRunIdx: number;
+}
+
 export const BlindTestRunner: React.FC<BlindTestRunnerProps> = ({
   skis,
   waxInventory,
@@ -50,17 +60,22 @@ export const BlindTestRunner: React.FC<BlindTestRunnerProps> = ({
   onCommitBlindResults,
 }) => {
   const { lang, t, tx, term } = useI18n();
-  const [targetType, setTargetType] = useState<'Fleet' | 'Product'>('Fleet');
-  const [phase, setPhase] = useState<'setup' | 'blind' | 'revealed'>('setup');
+  const [draft] = useState(() => loadBlindDraft<BlindDraft>());
+  const [targetType, setTargetType] = useState<BlindDraft['targetType']>(draft?.targetType ?? 'Fleet');
+  const [phase, setPhase] = useState<'setup' | BlindDraft['phase']>(draft?.phase ?? 'setup');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [customProduct, setCustomProduct] = useState('');
   const [search, setSearch] = useState('');
 
   // Locked blind mapping & multi-run scores: runs[runIdx][code] = diff_cm
-  const [entries, setEntries] = useState<BlindEntry[]>([]);
-  const [runs, setRuns] = useState<Array<Record<string, number>>>([]);
-  const [feelings, setFeelings] = useState<Record<string, number>>({});
-  const [activeRunIdx, setActiveRunIdx] = useState(0);
+  const [entries, setEntries] = useState<BlindEntry[]>(draft?.entries ?? []);
+  const [runs, setRuns] = useState<BlindDraft['runs']>(draft?.runs ?? []);
+  const [feelings, setFeelings] = useState<Record<string, number>>(draft?.feelings ?? {});
+  const [activeRunIdx, setActiveRunIdx] = useState(draft?.activeRunIdx ?? 0);
+
+  useEffect(() => {
+    saveBlindDraft(phase === 'setup' ? null : { targetType, phase, entries, runs, feelings, activeRunIdx });
+  }, [targetType, phase, entries, runs, feelings, activeRunIdx]);
   const [saving, setSaving] = useState(false);
 
   const activeSkis = useMemo(() => {
@@ -207,6 +222,7 @@ export const BlindTestRunner: React.FC<BlindTestRunnerProps> = ({
       });
 
       // Reset cleanly after save
+      saveBlindDraft(null);
       setPhase('setup');
       setSelectedIds([]);
       setEntries([]);
