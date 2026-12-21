@@ -15,6 +15,7 @@ import { Athlete, TeamProfile } from '../types';
 import { Logo } from './Logo';
 import { createTeamWorkspace, joinTeamByInviteCode } from '../src/lib/firestoreService';
 import { INITIAL_SKIS, INITIAL_SESSIONS, INITIAL_TESTERS } from '../db';
+import { useI18n } from '../src/lib/i18n';
 
 interface OnboardingProps {
   user: User;
@@ -29,6 +30,7 @@ export const Onboarding: React.FC<OnboardingProps> = ({
   onSignOut,
   onSwitchToDemo,
 }) => {
+  const { tx } = useI18n();
   const [mode, setMode] = useState<'create' | 'join'>('create');
   const [teamName, setTeamName] = useState('');
   const [season, setSeason] = useState('2026/2027');
@@ -66,7 +68,7 @@ export const Onboarding: React.FC<OnboardingProps> = ({
   const handleCreateTeam = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!teamName.trim()) {
-      setError('Please enter a team or club name.');
+      setError(tx('Skriv inn navnet på laget eller klubben.', 'Please enter a team or club name.'));
       return;
     }
     setSubmitting(true);
@@ -102,7 +104,7 @@ export const Onboarding: React.FC<OnboardingProps> = ({
       onComplete(teamId);
     } catch (err: any) {
       console.error(err);
-      setError(err?.message || 'Could not create team workspace. Please try again.');
+      setError(err?.message || tx('Klarte ikke å opprette laget. Prøv igjen.', 'Could not create the team. Try again.'));
     } finally {
       setSubmitting(false);
     }
@@ -112,7 +114,7 @@ export const Onboarding: React.FC<OnboardingProps> = ({
     e.preventDefault();
     const cleaned = inviteCode.trim().toUpperCase();
     if (cleaned.length < 6) {
-      setError('Enter the 6-character team invite code from your head wax technician.');
+      setError(tx('Skriv inn invitasjonskoden på seks tegn.', 'Enter the 6-character invite code.'));
       return;
     }
     setSubmitting(true);
@@ -121,7 +123,7 @@ export const Onboarding: React.FC<OnboardingProps> = ({
       const { teamId } = await joinTeamByInviteCode(user, cleaned);
       onComplete(teamId);
     } catch (err: any) {
-      setError(err?.message || 'Invite code not found. Double-check the code and try again.');
+      setError(err?.message || tx('Fant ikke koden. Sjekk den og prøv igjen.', 'Invite code not found. Double-check the code and try again.'));
     } finally {
       setSubmitting(false);
     }
@@ -136,10 +138,10 @@ export const Onboarding: React.FC<OnboardingProps> = ({
             <Logo size={36} />
             <div>
               <h1 className="font-display text-lg font-extrabold tracking-tight">
-                Team Cloud Workspace Setup
+                {tx('Sett opp laget', 'Set up your team')}
               </h1>
               <p className="text-xs text-[#475569] dark:text-[#94A3B8]">
-                Signed in as {user.email || user.displayName} · Free Forever
+                {tx('Logget inn som ', 'Signed in as ')}{user.email || user.displayName} {tx('· Gratis', '· Free')}
               </p>
             </div>
           </div>
@@ -148,7 +150,7 @@ export const Onboarding: React.FC<OnboardingProps> = ({
             onClick={onSignOut}
             className="text-xs font-semibold text-[#475569] dark:text-[#94A3B8] hover:text-red-600 dark:hover:text-red-400 inline-flex items-center gap-1.5 cursor-pointer"
           >
-            <LogOut size={14} /> Sign Out
+            <LogOut size={14} /> {tx('Logg ut', 'Sign Out')}
           </button>
         </div>
 
@@ -167,7 +169,7 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                   : 'text-[#475569] dark:text-[#94A3B8] hover:text-[#0E1726] dark:hover:text-[#F1F5F9]'
               }`}
             >
-              <Users size={15} /> Create New Team
+              <Users size={15} /> {tx('Nytt lag', 'New team')}
             </button>
             <button
               type="button"
@@ -181,7 +183,7 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                   : 'text-[#475569] dark:text-[#94A3B8] hover:text-[#0E1726] dark:hover:text-[#F1F5F9]'
               }`}
             >
-              <KeyRound size={15} /> Join via Invite Code
+              <KeyRound size={15} /> {tx('Bli med via kode', 'Join with a code')}
             </button>
           </div>
         </div>
@@ -198,20 +200,20 @@ export const Onboarding: React.FC<OnboardingProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="sm:col-span-2">
                   <label className="block text-xs font-semibold text-[#475569] dark:text-[#94A3B8] mb-1.5">
-                    Team / Club / Federation Name
+                    {tx('Navn på lag eller klubb', 'Team or club name')}
                   </label>
                   <input
                     type="text"
                     required
                     value={teamName}
                     onChange={(e) => setTeamName(e.target.value)}
-                    placeholder="e.g. Lillehammer SK Elite"
+                    placeholder={tx('f.eks. Lillehammer SK', 'e.g. Lillehammer SK Elite')}
                     className="w-full h-11 px-3.5 rounded-lg bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B] text-sm font-medium focus:outline-none focus:border-[#0066FF] dark:focus:border-[#00D2FF]"
                   />
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-[#475569] dark:text-[#94A3B8] mb-1.5">
-                    Season
+                    {tx('Sesong', 'Season')}
                   </label>
                   <input
                     type="text"
@@ -225,7 +227,7 @@ export const Onboarding: React.FC<OnboardingProps> = ({
               {/* Initial Athletes */}
               <div>
                 <label className="block text-xs font-semibold text-[#475569] dark:text-[#94A3B8] mb-1.5">
-                  Initial Athlete Roster
+                  {tx('Utøvere', 'Athletes')}
                 </label>
                 <div className="flex gap-2 mb-3">
                   <input
@@ -238,7 +240,7 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                         handleAddAthlete();
                       }
                     }}
-                    placeholder="Add athlete name..."
+                    placeholder={tx('Navn på utøver ...', 'Add athlete name...')}
                     className="flex-1 h-10 px-3.5 rounded-lg bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B] text-sm focus:outline-none focus:border-[#0066FF] dark:focus:border-[#00D2FF]"
                   />
                   <button
@@ -246,7 +248,7 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                     onClick={handleAddAthlete}
                     className="h-10 px-3.5 rounded-lg bg-[#0E1726] dark:bg-[#1E293B] text-white text-xs font-bold inline-flex items-center gap-1.5 hover:opacity-90 cursor-pointer"
                   >
-                    <Plus size={15} /> Add
+                    <Plus size={15} /> {tx('Legg til', 'Add')}
                   </button>
                 </div>
 
@@ -267,7 +269,7 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                           type="button"
                           onClick={() => handleRemoveAthlete(ath.id)}
                           className="text-[#94A3B8] hover:text-red-500 p-1 cursor-pointer"
-                          aria-label={`Remove ${ath.name}`}
+                          aria-label={tx(`Fjern ${ath.name}`, `Remove ${ath.name}`)}
                         >
                           <Trash2 size={14} />
                         </button>
@@ -288,10 +290,10 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                 <div className="space-y-0.5">
                   <div className="text-sm font-semibold flex items-center gap-1.5">
                     <Database size={14} className="text-[#0066FF] dark:text-[#00D2FF]" />
-                    Start with sample data
+                    {tx('Start med eksempeldata', 'Start with sample data')}
                   </div>
                   <p className="text-xs text-[#475569] dark:text-[#94A3B8]">
-                    Includes {INITIAL_SKIS.length} test skis and {INITIAL_SESSIONS.length} made-up tests so you can explore the app. Uncheck to start blank.
+                    {tx('Du får ', 'Includes ')}{INITIAL_SKIS.length} {tx('skipar og ', 'test skis and ')}{INITIAL_SESSIONS.length} {tx('oppdiktede tester å prøve appen med. Fjern haken for å starte tomt.', 'made-up tests so you can explore the app. Uncheck to start blank.')}
                   </p>
                 </div>
               </label>
@@ -303,11 +305,11 @@ export const Onboarding: React.FC<OnboardingProps> = ({
               >
                 {submitting ? (
                   <>
-                    <Loader2 size={16} className="animate-spin" /> Provisioning Cloud Workspace...
+                    <Loader2 size={16} className="animate-spin" /> {tx('Oppretter laget ...', 'Creating the team ...')}
                   </>
                 ) : (
                   <>
-                    Create Team Workspace <ArrowRight size={16} />
+                    {tx('Opprett laget ', 'Create team ')}<ArrowRight size={16} />
                   </>
                 )}
               </button>
@@ -316,7 +318,7 @@ export const Onboarding: React.FC<OnboardingProps> = ({
             <form onSubmit={handleJoinTeam} className="space-y-5">
               <div className="space-y-2">
                 <label className="block text-xs font-semibold text-[#475569] dark:text-[#94A3B8]">
-                  6-Character Team Invite Code
+                  {tx('Invitasjonskode på seks tegn', '6-character invite code')}
                 </label>
                 <input
                   type="text"
@@ -324,11 +326,11 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                   maxLength={10}
                   value={inviteCode}
                   onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
-                  placeholder="e.g. K7M4XP"
+                  placeholder={tx('f.eks. K7M4XP', 'e.g. K7M4XP')}
                   className="w-full h-12 px-4 rounded-lg bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B] text-center font-mono text-xl font-bold tracking-[0.25em] uppercase focus:outline-none focus:border-[#0066FF] dark:focus:border-[#00D2FF]"
                 />
                 <p className="text-xs text-[#475569] dark:text-[#94A3B8]">
-                  Find this code in Team Settings on any device already connected to your wax truck workspace.
+                  {tx('Koden står under Innstillinger hos en som allerede er med på laget.', 'The code is under Settings for anyone already on the team.')}
                 </p>
               </div>
 
@@ -339,11 +341,11 @@ export const Onboarding: React.FC<OnboardingProps> = ({
               >
                 {submitting ? (
                   <>
-                    <Loader2 size={16} className="animate-spin" /> Connecting to Team...
+                    <Loader2 size={16} className="animate-spin" /> {tx('Kobler til laget ...', 'Connecting to Team...')}
                   </>
                 ) : (
                   <>
-                    Join Wax Truck Workspace <ArrowRight size={16} />
+                    {tx('Bli med på laget ', 'Join the team ')}<ArrowRight size={16} />
                   </>
                 )}
               </button>
@@ -351,13 +353,13 @@ export const Onboarding: React.FC<OnboardingProps> = ({
           )}
 
           <div className="mt-5 pt-4 border-t border-[#E2E8F0] dark:border-[#1E293B] flex items-center justify-between text-xs text-[#475569] dark:text-[#94A3B8]">
-            <span>Want to explore offline first?</span>
+            <span>{tx('Vil du prøve først?', 'Want to try it first?')}</span>
             <button
               type="button"
               onClick={onSwitchToDemo}
               className="font-semibold text-[#0066FF] dark:text-[#00D2FF] hover:underline inline-flex items-center gap-1 cursor-pointer"
             >
-              <Sparkles size={13} /> Open Demo Sandbox
+              <Sparkles size={13} /> {tx('Åpne demoen', 'Open the demo')}
             </button>
           </div>
         </div>

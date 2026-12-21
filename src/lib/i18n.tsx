@@ -38,15 +38,15 @@ const DICTIONARY: Record<string, { en: string; no: string }> = {
 
   // Race Lab & Weather
   'racelab.title': { en: '2027 Race Lab & Predictor', no: '2027 Rennlab & Prognose' },
-  'racelab.kicker': { en: 'Unified 2027 World Cup Prediction Engine', no: 'Samlet 2027 Verdenscup-prognosemotor' },
+  'racelab.kicker': { en: 'Before the race', no: 'Før rennet' },
   'racelab.subtitle': {
-    en: 'Empirical Bayes kernel weighting over temperature, humidity, snow grain, track state, venue & recency.',
-    no: 'Empirisk Bayes-vekting på temperatur, luftfuktighet, snøkorn, føre, stadion og ferskhet.',
+    en: 'Pick a venue and conditions, and see which skis, grinds and wax your tests point to.',
+    no: 'Velg sted og føre, og se hvilke ski, slip og smøring testene dine peker på.',
   },
   'racelab.printBrief': { en: 'Print Race Brief', no: 'Skriv ut rennbrief' },
   'racelab.compareTop': { en: 'Compare Top', no: 'Sammenlign topp' },
   'racelab.addToBag': { en: 'Pack Top Picks', no: 'Pakk i skibag' },
-  'racelab.weatherTitle': { en: 'Live Hourly Venue Forecast', no: 'Direkte timevarsel for arena' },
+  'racelab.weatherTitle': { en: 'Live Hourly Venue Forecast', no: 'Varsel time for time' },
   'racelab.weatherSubtitle': {
     en: 'Tap a race-window hour to load air, snow, humidity & track conditions automatically.',
     no: 'Trykk på et klokkeslett for å laste luft, snø, fuktighet og føre automatisk.',
@@ -58,14 +58,14 @@ const DICTIONARY: Record<string, { en: string; no: string }> = {
   'logger.title': { en: 'Field Test Logger', no: 'Feltlogger for skitest' },
   'logger.subtitle': {
     en: 'Fast cold-weather logging for glide, kick, blind A/B heats, brackets & AI sheets.',
-    no: 'Rask logging i kulda for glid, feste, blindtest, sluttspill og AI-skanning.',
+    no: 'Rask logging i kulda for glid, feste, blindtest, utslagstest og AI-skanning.',
   },
   'logger.gloveMode': { en: 'Glove Mode', no: 'Vottemodus' },
   'logger.blindTab': { en: 'Blind A/B', no: 'Blindtest' },
   'logger.glideTab': { en: 'Glide Heat', no: 'Glidtest' },
   'logger.kickTab': { en: 'Classic Kick', no: 'Festetest' },
   'logger.productTab': { en: 'Wax / Product', no: 'Smøring / Produkt' },
-  'logger.bracketTab': { en: 'Knockout Bracket', no: 'Sluttspill' },
+  'logger.bracketTab': { en: 'Knockout Bracket', no: 'Utslagstest' },
   'logger.ocrTab': { en: 'AI Sheet Scan', no: 'AI-skann ark' },
   'logger.blindSetup': { en: '1. Select Skis & Shuffle Blind Codes', no: '1. Velg ski og trekk blindkoder' },
   'logger.blindLock': { en: 'Lock Identities & Start Blind Run', no: 'Skjul ski-ID og start blindtest' },
@@ -166,8 +166,51 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   );
 };
 
-export function useI18n(): I18nContextValue {
-  return useContext(I18nContext);
+/** Norwegian names for the fixed values stored in the sheet. The stored value stays English. */
+const TERMS: Record<string, string> = {
+  Skate: 'Skøyting',
+  Classic: 'Klassisk',
+  Cold: 'Kald',
+  Warm: 'Varm',
+  Wet: 'Våt',
+  New: 'Nysnø',
+  Fine: 'Finkornet',
+  Coarse: 'Grovkornet',
+  Faceted: 'Kantkornet',
+  Transformed: 'Omdannet',
+  Hard: 'Hardt',
+  Glazed: 'Blankt',
+  Soft: 'Mykt',
+  Powder: 'Løst',
+  Paraffin: 'Glider',
+  Structure: 'Struktur',
+  Product: 'Produkt',
+  Other: 'Annet',
+  Wax: 'Smøring',
+  Glide: 'Glid',
+  Kick: 'Feste',
+  Grind: 'Slip',
+  All: 'Alle',
+  Unlogged: 'Ikke ført',
+  Unknown: 'Ukjent',
+  Clear: 'Klart',
+  Cloudy: 'Skyet',
+  Overcast: 'Overskyet',
+  Fog: 'Tåke',
+  'Rain / Sleet': 'Regn eller sludd',
+  Snowfall: 'Snø',
+  'Snow Showers': 'Snøbyger',
+  Showers: 'Regnbyger',
+};
+
+export function useI18n() {
+  const context = useContext(I18nContext);
+  const { lang } = context;
+  return {
+    ...context,
+    tx: (no: string, en: string) => (lang === 'no' ? no : en),
+    term: (value: string) => (lang === 'no' && TERMS[value]) || value,
+  };
 }
 
 export const LanguageToggle: React.FC<{ compact?: boolean }> = ({ compact = false }) => {

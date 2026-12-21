@@ -1,5 +1,6 @@
 import React from 'react';
 import { Ski } from '../types';
+import { useI18n } from '../src/lib/i18n';
 
 interface CamberCurveSvgProps {
   skis: Ski[];
@@ -15,6 +16,7 @@ const SERIES_COLORS = ['#0066FF', '#10B981', '#F59E0B'];
  * - P1 / P2 (Front & Rear pressure zone lengths/peaks) render shaded contact pressure zones.
  */
 export const CamberCurveSvg: React.FC<CamberCurveSvgProps> = ({ skis, height = 190 }) => {
+  const { tx } = useI18n();
   const width = 560;
   const baselineY = 148;
 
@@ -71,7 +73,7 @@ export const CamberCurveSvg: React.FC<CamberCurveSvgProps> = ({ skis, height = 1
           viewBox={`0 0 ${width} ${height}`}
           className="w-full h-auto overflow-visible"
           role="img"
-          aria-label="Ski camber profile and pressure zones"
+          aria-label={tx('Spenn og trykksoner på skiene', 'Ski camber profile and pressure zones')}
         >
           {/* Reference Snow Plane & Grid */}
           {[40, 80, 115].map((y) => (
@@ -153,7 +155,7 @@ export const CamberCurveSvg: React.FC<CamberCurveSvgProps> = ({ skis, height = 1
             y={baselineY + 24}
             className="fill-[#64748B] dark:fill-[#94A3B8] text-[10px] font-mono"
           >
-            TAIL · P2 REAR ZONE
+            {tx('BAK · P2', 'REAR · P2')}
           </text>
           <text
             x={width / 2}
@@ -161,7 +163,7 @@ export const CamberCurveSvg: React.FC<CamberCurveSvgProps> = ({ skis, height = 1
             textAnchor="middle"
             className="fill-[#64748B] dark:fill-[#94A3B8] text-[10px] font-mono"
           >
-            WAX POCKET / HR BRIDGE
+            {tx('FESTESONE / HR', 'KICK ZONE / HR')}
           </text>
           <text
             x={width - 24}
@@ -169,7 +171,7 @@ export const CamberCurveSvg: React.FC<CamberCurveSvgProps> = ({ skis, height = 1
             textAnchor="end"
             className="fill-[#64748B] dark:fill-[#94A3B8] text-[10px] font-mono"
           >
-            P1 FRONT ZONE · TIP
+            {tx('P1 · FORAN', 'P1 · FRONT')}
           </text>
         </svg>
       </div>

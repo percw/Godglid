@@ -33,7 +33,7 @@ export const AiBridgeModal: React.FC<AiBridgeModalProps> = ({
   onClose,
   onImportParsedSheet,
 }) => {
-  const { lang } = useI18n();
+  const { lang, tx } = useI18n();
   const [provider, setProvider] = useState<AiProviderId>(() => getPreferredAiProvider());
   const [copied, setCopied] = useState(false);
   const [pastedReply, setPastedReply] = useState('');
@@ -64,7 +64,7 @@ export const AiBridgeModal: React.FC<AiBridgeModalProps> = ({
       onImportParsedSheet?.(parsed);
       onClose();
     } catch (err: any) {
-      setParseError(err?.message || 'Could not parse JSON response.');
+      setParseError(err?.message || tx('Klarte ikke å lese svaret. Kopier hele svaret og prøv igjen.', 'Could not read the answer. Copy all of it and try again.'));
     }
   };
 
@@ -106,7 +106,7 @@ export const AiBridgeModal: React.FC<AiBridgeModalProps> = ({
             type="button"
             onClick={onClose}
             className="h-9 w-9 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] flex items-center justify-center text-[#94A3B8] hover:text-[#0E1726] dark:hover:text-[#F1F5F9] cursor-pointer"
-            aria-label="Close AI Bridge"
+            aria-label={tx('Lukk', 'Close')}
           >
             <X size={18} />
           </button>

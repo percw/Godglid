@@ -45,8 +45,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   authLoading,
   authError,
 }) => {
-  const { lang } = useI18n();
-  const tx = (no: string, en: string) => (lang === 'no' ? no : en);
+  const { lang, tx } = useI18n();
   const [heroImgErr, setHeroImgErr] = useState(false);
   const [benchImgErr, setBenchImgErr] = useState(false);
   const [baseImgErr, setBaseImgErr] = useState(false);
@@ -166,7 +165,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             {!heroImgErr ? (
               <img
                 src={heroImage}
-                alt="Nordic cross-country ski stadium groomed tracks at twilight"
+                alt={tx('Oppkjørte løyper på et skistadion i skumringen', 'Nordic cross-country ski stadium groomed tracks at twilight')}
                 referrerPolicy="no-referrer"
                 onError={() => setHeroImgErr(true)}
                 className="w-full h-full object-cover object-center opacity-55"
@@ -243,7 +242,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 <span aria-hidden="true">·</span>
                 <span>{lang === 'no' ? 'Valgfri AI: Gemini / ChatGPT / Claude' : 'Optional AI: Gemini / ChatGPT / Claude'}</span>
                 <span aria-hidden="true">·</span>
-                <span>MIT License</span>
+                <span>{tx('MIT-lisens', 'MIT License')}</span>
               </div>
             </div>
           </div>
@@ -271,7 +270,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   <img
                     src={benchImage}
                     loading="lazy"
-                    alt="World Cup wax truck technician bench with brushes and skis"
+                    alt={tx('Smørebenk med børster og ski', 'Wax bench with brushes and skis')}
                     referrerPolicy="no-referrer"
                     onError={() => setBenchImgErr(true)}
                     className="w-full h-full object-cover"
@@ -300,11 +299,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 </div>
                 <div className="pt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs font-mono text-[#475569] dark:text-[#94A3B8]">
                   <span className="inline-flex items-center gap-1.5">
-                    <Camera size={13} className="text-[#0066FF] dark:text-[#00D2FF]" /> Multi-table OCR
+                    <Camera size={13} className="text-[#0066FF] dark:text-[#00D2FF]" /> {tx('Les testark fra bilde', 'Read test sheets from a photo')}
                   </span>
                   <span>·</span>
                   <span className="inline-flex items-center gap-1.5">
-                    <Sliders size={13} className="text-[#0066FF] dark:text-[#00D2FF]" /> Glide, Kick &amp; Product Protocols
+                    <Sliders size={13} className="text-[#0066FF] dark:text-[#00D2FF]" /> {tx('Glid, feste og produkt', 'Glide, kick and product')}
                   </span>
                 </div>
               </div>
@@ -317,7 +316,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   <img
                     src={baseImage}
                     loading="lazy"
-                    alt="Macro view of precision stone-ground racing ski base structure"
+                    alt={tx('Nærbilde av strukturen i en skisåle', 'Macro view of precision stone-ground racing ski base structure')}
                     referrerPolicy="no-referrer"
                     onError={() => setBaseImgErr(true)}
                     className="w-full h-full object-cover"
@@ -328,7 +327,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 <div className="absolute inset-0 bg-gradient-to-t from-[#0B0F17]/80 via-transparent to-transparent" />
                 <div className="absolute bottom-4 left-5 right-5 flex items-center justify-between text-white">
                   <span className="font-mono text-xs uppercase tracking-wider text-[#00D2FF] font-semibold">
-                    Digital Twin &amp; H2H
+                    {tx('Skiprofil og sammenligning', 'Ski profile and comparison')}
                   </span>
                   <span className="font-mono text-xs text-[#CBD5E1]">
                     FA · HR · P1 · P2
@@ -346,7 +345,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 </div>
                 <div className="pt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs font-mono text-[#475569] dark:text-[#94A3B8]">
                   <span className="inline-flex items-center gap-1.5">
-                    <GitCompare size={13} className="text-[#0066FF] dark:text-[#00D2FF]" /> Shared-heat Win/Loss &amp; cm delta
+                    <GitCompare size={13} className="text-[#0066FF] dark:text-[#00D2FF]" /> {tx('Seire og cm i felles tester', 'Wins and cm in shared tests')}
                   </span>
                 </div>
               </div>

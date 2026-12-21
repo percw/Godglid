@@ -8,9 +8,13 @@ import {
   FileJson,
   FileSpreadsheet,
   Share2,
+  Trophy,
 } from 'lucide-react';
+import { summarizeSeason } from '../src/lib/season';
+import { SeasonModal } from './SeasonModal';
 import { Athlete, Ski, TeamBackupPayload, TeamProfile, Tester, TestSession } from '../types';
 import { Card } from './Card';
+import { useI18n } from '../src/lib/i18n';
 
 interface HistoryViewProps {
   sessions: TestSession[];
@@ -37,6 +41,9 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   onOpenCsvImport,
   onShareSessionToCommunity,
 }) => {
+  const { tx, term } = useI18n();
+  const [seasonOpen, setSeasonOpen] = useState(false);
+  const season = useMemo(() => summarizeSeason(sessions), [sessions]);
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState<'ALL' | 'Fleet' | 'Product'>('ALL');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -150,12 +157,12 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
         const importedSkis = Array.isArray(parsed.skis) ? parsed.skis : [];
         const importedSessions = Array.isArray(parsed.sessions) ? parsed.sessions : [];
         if (importedSkis.length === 0 && importedSessions.length === 0) {
-          throw new Error('JSON file contains no skis or sessions.');
+          throw new Error(tx('JSON-filen inneholder verken ski eller tester.', 'JSON file contains no skis or sessions.'));
         }
         await onBatchImport({ skis: importedSkis, sessions: importedSessions });
         setImportNotice({
           type: 'success',
-          text: `Restored ${importedSkis.length} skis and ${importedSessions.length} sessions from JSON backup.`,
+          text: tx(`Hentet inn ${importedSkis.length} par og ${importedSessions.length} tester fra sikkerhetskopien.`, `Restored ${importedSkis.length} pairs and ${importedSessions.length} tests from the backup.`),
         });
       } else {
         // Smart CSV parser
@@ -163,7 +170,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
           .split(/\r?\n/)
           .map((l) => l.trim())
           .filter(Boolean);
-        if (lines.length < 2) throw new Error('CSV file has no data rows.');
+        if (lines.length < 2) throw new Error(tx('CSV-filen har ingen rader.', 'CSV file has no data rows.'));
         const headerCols = lines[0].split(',').map((h) => h.trim().toLowerCase());
         const findCol = (keys: string[]) =>
           headerCols.findIndex((h) => keys.some((k) => h.includes(k)));
@@ -177,7 +184,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
         const iGrind = findCol(['grind']);
 
         if (iSki === -1) {
-          throw new Error('Could not detect a "Ski" column in this CSV.');
+          throw new Error(tx('Fant ingen kolonne med «Ski» i CSV-filen.', 'Could not detect a "Ski" column in this CSV.'));
         }
 
         const existingSkiIds = new Set(skis.map((s) => s.id));
@@ -244,11 +251,11 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
         await onBatchImport({ skis: newSkis, sessions: importedSessions });
         setImportNotice({
           type: 'success',
-          text: `Imported ${importedSessions.length} sessions and ${newSkis.length} new skis from CSV.`,
+          text: tx(`Hentet inn ${importedSessions.length} tester og ${newSkis.length} nye par fra CSV.`, `Imported ${importedSessions.length} tests and ${newSkis.length} new pairs from CSV.`),
         });
       }
     } catch (err: any) {
-      setImportNotice({ type: 'error', text: err?.message || 'Import failed.' });
+      setImportNotice({ type: 'error', text: err?.message || tx('Importen mislyktes.', 'Import failed.') });
     } finally {
       e.target.value = '';
     }
@@ -256,31 +263,42 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
 
   return (
     <div className="space-y-6">
+      {season && seasonOpen && <SeasonModal summary={season} skis={skis} onClose={() => setSeasonOpen(false)} />}
+
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight">
-            Session History &amp; Data Ownership
+            {tx('Alle tester', 'All tests')}
           </h1>
           <p className="text-sm text-[#475569] dark:text-[#94A3B8] mt-0.5">
-            {sessions.length} logged sessions · Export full CSV/JSON backups or import legacy spreadsheets anytime.
+            {sessions.length} {tx('tester. Dataene er dine, last dem ned når du vil.', 'tests. The data is yours, download it anytime.')}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {season && (
+            <button
+              type="button"
+              onClick={() => setSeasonOpen(true)}
+              className="h-9 px-3.5 rounded-lg bg-[#0E1726] dark:bg-[#F1F5F9] text-white dark:text-[#0E1726] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Trophy size={14} /> {tx('Sesongen din', 'Your season')}
+            </button>
+          )}
           <button
             type="button"
             onClick={handleExportCsv}
             className="h-9 px-3 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-white dark:bg-[#111827] hover:border-[#0066FF]/50 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
           >
-            <FileSpreadsheet size={14} /> Export CSV
+            <FileSpreadsheet size={14} /> {tx('Last ned CSV', 'Download CSV')}
           </button>
           <button
             type="button"
             onClick={handleExportJsonBackup}
             className="h-9 px-3 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-white dark:bg-[#111827] hover:border-[#0066FF]/50 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
           >
-            <FileJson size={14} /> JSON Backup
+            <FileJson size={14} /> {tx('Sikkerhetskopi', 'Backup')}
           </button>
           {onOpenCsvImport && (
             <button
@@ -288,11 +306,11 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
               onClick={onOpenCsvImport}
               className="h-9 px-3.5 rounded-lg bg-[#059669] hover:bg-[#047857] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
             >
-              <FileSpreadsheet size={14} /> CSV Mapper
+              <FileSpreadsheet size={14} /> {tx('Hent fra regneark', 'Import a spreadsheet')}
             </button>
           )}
           <label className="h-9 px-3.5 rounded-lg bg-[#0066FF] hover:bg-[#0052CC] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer">
-            <Upload size={14} /> Quick JSON / CSV
+            <Upload size={14} /> {tx('Åpne sikkerhetskopi', 'Open backup')}
             <input
               type="file"
               accept=".csv,.json"
@@ -326,7 +344,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search venue, date, ski #, or wax..."
+            placeholder={tx('Søk sted, dato, ski eller smøring ...', 'Search venue, date, ski #, or wax...')}
             className="w-full h-9 pl-8 pr-3 rounded-lg bg-white dark:bg-[#111827] border border-[#E2E8F0] dark:border-[#1E293B] text-xs focus:outline-none focus:border-[#0066FF] dark:focus:border-[#00D2FF]"
           />
         </div>
@@ -343,7 +361,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                   : 'text-[#475569] dark:text-[#94A3B8]'
               }`}
             >
-              {t}
+              {t === 'ALL' ? tx('Alle', 'All') : t === 'Fleet' ? tx('Ski', 'Skis') : tx('Produkt', 'Product')}
             </button>
           ))}
         </div>
@@ -353,19 +371,19 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
       <Card noPadding>
         {filtered.length === 0 ? (
           <div className="p-10 text-center text-sm text-[#475569] dark:text-[#94A3B8]">
-            No sessions match your search.
+            {tx('Ingen tester passer søket.', 'No sessions match your search.')}
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse min-w-[680px]">
               <thead>
                 <tr className="border-b border-[#E2E8F0] dark:border-[#1E293B] bg-[#F7F9FC] dark:bg-[#161F30] text-[11px] font-mono uppercase tracking-wider text-[#475569] dark:text-[#94A3B8]">
-                  <th className="py-3 px-4">Date</th>
-                  <th className="py-3 px-4">Venue &amp; Type</th>
-                  <th className="py-3 px-4">Conditions</th>
-                  <th className="py-3 px-4">Winner</th>
-                  <th className="py-3 px-4">Runs</th>
-                  <th className="py-3 px-4 text-right">Actions</th>
+                  <th className="py-3 px-4">{tx('Dato', 'Date')}</th>
+                  <th className="py-3 px-4">{tx('Sted og type', 'Venue & Type')}</th>
+                  <th className="py-3 px-4">{tx('Føre', 'Conditions')}</th>
+                  <th className="py-3 px-4">{tx('Vinner', 'Winner')}</th>
+                  <th className="py-3 px-4">{tx('Antall', 'Entries')}</th>
+                  <th className="py-3 px-4 text-right">{tx('Handlinger', 'Actions')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E2E8F0] dark:divide-[#1E293B] text-sm">
@@ -390,14 +408,14 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                         </div>
                         <div className="text-xs font-mono text-[#475569] dark:text-[#94A3B8]">
                           {s.session_type === 'Product'
-                            ? `Product · ${s.product_category || 'Wax'}`
-                            : `${s.protocol || 'Glide'} Fleet`}
+                            ? `${tx('Produkt', 'Product')} · ${term(s.product_category || 'Wax')}`
+                            : term(s.protocol || 'Glide')}
                         </div>
                       </td>
                       <td className="py-3 px-4 font-mono text-xs tabular-nums text-[#475569] dark:text-[#94A3B8]">
                         {s.air_temp !== null ? `${s.air_temp}°C` : '—'} ·{' '}
                         {s.humidity !== null ? `${s.humidity}%` : '—'} ·{' '}
-                        {s.track_state || s.snow_type}
+                        {term(s.track_state || s.snow_type)}
                       </td>
                       <td className="py-3 px-4 font-mono text-xs font-bold text-[#059669] dark:text-[#10B981]">
                         {winnerText}
@@ -414,9 +432,9 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                             <button
                               type="button"
                               onClick={() => onShareSessionToCommunity(s.id)}
-                              title="Share anonymized test to Open Glide Network"
+                              title={tx('Del testen anonymt i Åpent Glidnettverk', 'Share anonymized test to Open Glide Network')}
                               className="p-1.5 rounded-md text-[#94A3B8] hover:text-[#059669] dark:hover:text-[#10B981] cursor-pointer"
-                              aria-label="Share anonymized session"
+                              aria-label={tx('Del testen anonymt', 'Share anonymized test')}
                             >
                               <Share2 size={14} />
                             </button>
@@ -425,7 +443,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                             type="button"
                             onClick={() => setConfirmDeleteId(s.id)}
                             className="p-1.5 rounded-md text-[#94A3B8] hover:text-red-500 cursor-pointer"
-                            aria-label="Delete session"
+                            aria-label={tx('Slett testen', 'Delete test')}
                           >
                             <Trash2 size={14} />
                           </button>
@@ -433,7 +451,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                             type="button"
                             onClick={() => onSelectSession(s.id)}
                             className="p-1.5 rounded-md text-[#94A3B8] hover:text-[#0066FF] cursor-pointer"
-                            aria-label="Open session"
+                            aria-label={tx('Åpne testen', 'Open test')}
                           >
                             <ChevronRight size={15} />
                           </button>
@@ -458,9 +476,9 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
             className="w-full max-w-sm bg-white dark:bg-[#111827] border border-[#E2E8F0] dark:border-[#1E293B] rounded-2xl p-5 space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
-            <h3 className="font-display text-base font-bold">Delete Test Session?</h3>
+            <h3 className="font-display text-base font-bold">{tx('Slette testen?', 'Delete this test?')}</h3>
             <p className="text-xs text-[#475569] dark:text-[#94A3B8]">
-              This permanently removes this test heat and recalculates fleet Elo &amp; Z-Scores.
+              {tx('Testen blir borte for godt, og rangeringen regnes ut på nytt.', 'The test is removed for good and the ranking is recalculated.')}
             </p>
             <div className="flex justify-end gap-2">
               <button
@@ -468,7 +486,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                 onClick={() => setConfirmDeleteId(null)}
                 className="h-9 px-3.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] text-xs font-semibold cursor-pointer"
               >
-                Cancel
+                {tx('Avbryt', 'Cancel')}
               </button>
               <button
                 type="button"
@@ -479,7 +497,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                 }}
                 className="h-9 px-3.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-bold cursor-pointer"
               >
-                Delete
+                {tx('Slett', 'Delete')}
               </button>
             </div>
           </div>

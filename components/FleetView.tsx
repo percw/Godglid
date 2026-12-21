@@ -47,7 +47,7 @@ export const FleetView: React.FC<FleetViewProps> = ({
   onOpenQrScanner,
   onOpenCsvImport,
 }) => {
-  const { t } = useI18n();
+  const { t, tx, term } = useI18n();
   const [viewMode, setViewMode] = useState<'table' | 'grid'>('table');
   const [search, setSearch] = useState('');
   const [techniqueFilter, setTechniqueFilter] = useState<'ALL' | 'Skate' | 'Classic'>('ALL');
@@ -135,10 +135,10 @@ export const FleetView: React.FC<FleetViewProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight">
-            Ski Park &amp; Digital Twins
+            {tx('Skipark', 'Ski park')}
           </h1>
           <p className="text-sm text-[#475569] dark:text-[#94A3B8] mt-0.5">
-            {skis.length} pairs cataloged · Select 2–3 pairs to run a direct Head-to-Head comparison.
+            {skis.length} {tx('par. Velg to eller tre for å sammenligne dem.', 'pairs. Select two or three to compare them.')}
           </p>
         </div>
 
@@ -149,7 +149,7 @@ export const FleetView: React.FC<FleetViewProps> = ({
               onClick={() => onCompareSkis(compareIds)}
               className="h-10 px-3.5 rounded-lg bg-[#059669] hover:bg-[#047857] text-white text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <GitCompare size={15} /> Compare ({compareIds.length})
+              <GitCompare size={15} /> {tx('Sammenlign (', 'Compare (')}{compareIds.length})
             </button>
           )}
           {onOpenQrScanner && (
@@ -191,7 +191,7 @@ export const FleetView: React.FC<FleetViewProps> = ({
             onClick={openAddModal}
             className="h-10 px-4 rounded-lg bg-[#0066FF] hover:bg-[#0052CC] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <Plus size={15} /> Add Ski Pair
+            <Plus size={15} /> {tx('Legg til par', 'Add pair')}
           </button>
         </div>
       </div>
@@ -208,7 +208,7 @@ export const FleetView: React.FC<FleetViewProps> = ({
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search #ID, nickname, grind..."
+              placeholder={tx('Søk nummer, kallenavn, slip ...', 'Search #ID, nickname, grind...')}
               className="w-full h-9 pl-8 pr-3 rounded-lg bg-white dark:bg-[#111827] border border-[#E2E8F0] dark:border-[#1E293B] text-xs focus:outline-none focus:border-[#0066FF] dark:focus:border-[#00D2FF]"
             />
           </div>
@@ -225,7 +225,7 @@ export const FleetView: React.FC<FleetViewProps> = ({
                     : 'text-[#475569] dark:text-[#94A3B8]'
                 }`}
               >
-                {t}
+                {t === 'ALL' ? tx('Alle', 'All') : term(t)}
               </button>
             ))}
           </div>
@@ -235,11 +235,11 @@ export const FleetView: React.FC<FleetViewProps> = ({
             onChange={(e) => setConstructionFilter(e.target.value)}
             className="h-9 px-3 rounded-lg bg-white dark:bg-[#111827] border border-[#E2E8F0] dark:border-[#1E293B] text-xs font-medium"
           >
-            <option value="ALL">All Constructions</option>
-            <option value="Cold">Cold</option>
-            <option value="Universal">Universal</option>
-            <option value="Warm">Warm</option>
-            <option value="Wet">Wet</option>
+            <option value="ALL">{tx('Alle typer', 'All types')}</option>
+            <option value="Cold">{tx('Kald', 'Cold')}</option>
+            <option value="Universal">{tx('Universal', 'Universal')}</option>
+            <option value="Warm">{tx('Varm', 'Warm')}</option>
+            <option value="Wet">{tx('Våt', 'Wet')}</option>
           </select>
         </div>
 
@@ -250,7 +250,7 @@ export const FleetView: React.FC<FleetViewProps> = ({
               onClick={() => setCompareIds([])}
               className="text-xs font-mono text-[#475569] dark:text-[#94A3B8] hover:text-[#0E1726] dark:hover:text-[#F1F5F9] cursor-pointer"
             >
-              Clear ({compareIds.length})
+              {tx('Nullstill (', 'Clear (')}{compareIds.length})
             </button>
           )}
           <div className="inline-flex rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-white dark:bg-[#111827] p-0.5">
@@ -262,7 +262,7 @@ export const FleetView: React.FC<FleetViewProps> = ({
                   ? 'bg-[#F1F5F9] dark:bg-[#1E293B] text-[#0066FF] dark:text-[#00D2FF]'
                   : 'text-[#94A3B8]'
               }`}
-              aria-label="Ledger view"
+              aria-label={tx('Vis som liste', 'List view')}
             >
               <List size={15} />
             </button>
@@ -274,7 +274,7 @@ export const FleetView: React.FC<FleetViewProps> = ({
                   ? 'bg-[#F1F5F9] dark:bg-[#1E293B] text-[#0066FF] dark:text-[#00D2FF]'
                   : 'text-[#94A3B8]'
               }`}
-              aria-label="Card view"
+              aria-label={tx('Vis som kort', 'Card view')}
             >
               <LayoutGrid size={15} />
             </button>
@@ -286,9 +286,9 @@ export const FleetView: React.FC<FleetViewProps> = ({
       {filteredSkis.length === 0 ? (
         <Card>
           <div className="py-12 text-center space-y-2">
-            <p className="font-semibold">No skis match your filter.</p>
+            <p className="font-semibold">{tx('Ingen ski passer filteret.', 'No skis match your filter.')}</p>
             <p className="text-xs text-[#475569] dark:text-[#94A3B8]">
-              Add a pair or broaden your search filter.
+              {tx('Legg til et par eller søk bredere.', 'Add a pair or broaden your search filter.')}
             </p>
           </div>
         </Card>
@@ -298,13 +298,13 @@ export const FleetView: React.FC<FleetViewProps> = ({
             <table className="w-full text-left border-collapse min-w-[760px]">
               <thead>
                 <tr className="border-b border-[#E2E8F0] dark:border-[#1E293B] bg-[#F7F9FC] dark:bg-[#161F30] text-[11px] font-mono uppercase tracking-wider text-[#475569] dark:text-[#94A3B8]">
-                  <th className="py-3 px-4 w-10">H2H</th>
-                  <th className="py-3 px-4">Pair &amp; Spec</th>
-                  <th className="py-3 px-4">Grind</th>
-                  <th className="py-3 px-4">Camber DNA (FA / HR / P1-P2)</th>
-                  <th className="py-3 px-4">EB Z / Elo</th>
-                  <th className="py-3 px-4">Tests</th>
-                  <th className="py-3 px-4 text-right">Actions</th>
+                  <th className="py-3 px-4 w-10">{tx('Velg', 'Pick')}</th>
+                  <th className="py-3 px-4">{tx('Par', 'Pair & Spec')}</th>
+                  <th className="py-3 px-4">{tx('Slip', 'Grind')}</th>
+                  <th className="py-3 px-4">{tx('Spenn (FA / HR / P1-P2)', 'Camber (FA / HR / P1-P2)')}</th>
+                  <th className="py-3 px-4">{tx('Z / Elo', 'Z / Elo')}</th>
+                  <th className="py-3 px-4">{tx('Tester', 'Tests')}</th>
+                  <th className="py-3 px-4 text-right">{tx('Handlinger', 'Actions')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E2E8F0] dark:divide-[#1E293B] text-sm">
@@ -334,7 +334,7 @@ export const FleetView: React.FC<FleetViewProps> = ({
                               ? 'bg-[#0066FF] dark:bg-[#00D2FF] border-transparent text-white dark:text-[#0B0F17]'
                               : 'border-[#CBD5E1] dark:border-[#334155]'
                           }`}
-                          aria-label={`Select ski ${ski.id} for head-to-head comparison`}
+                          aria-label={tx(`Velg ski ${ski.id} for sammenligning`, `Select ski ${ski.id} to compare`)}
                         >
                           {selected && <Check size={12} strokeWidth={3} />}
                         </button>
@@ -344,12 +344,12 @@ export const FleetView: React.FC<FleetViewProps> = ({
                           {ski.nickname ? `${ski.nickname} (#${ski.id})` : `#${ski.id}`}
                         </div>
                         <div className="text-xs font-mono text-[#475569] dark:text-[#94A3B8]">
-                          {ski.brand} {ski.model} · {ski.technique} · {ski.construction}
+                          {ski.brand} {ski.model} · {term(ski.technique)} · {term(ski.construction)}
                           {ownerName ? ` · ${ownerName}` : ''}
                         </div>
                       </td>
                       <td className="py-3 px-4 font-mono text-xs font-bold">
-                        {ski.grind || 'Base'}
+                        {ski.grind || tx('ukjent slip', 'unknown grind')}
                       </td>
                       <td className="py-3 px-4 font-mono text-xs text-[#475569] dark:text-[#94A3B8] tabular-nums">
                         {ski.fa ?? '—'} / {ski.hr ? `${ski.hr.toFixed(1)}mm` : '—'} /{' '}
@@ -371,7 +371,7 @@ export const FleetView: React.FC<FleetViewProps> = ({
                             · {auth.elo}
                           </span>
                         ) : (
-                          <span className="text-[#94A3B8]">Untested</span>
+                          <span className="text-[#94A3B8]">{tx('Ikke testet', 'Untested')}</span>
                         )}
                       </td>
                       <td className="py-3 px-4 font-mono text-xs tabular-nums text-[#475569] dark:text-[#94A3B8]">
@@ -389,7 +389,7 @@ export const FleetView: React.FC<FleetViewProps> = ({
                               setEditingSki({ ...ski });
                             }}
                             className="p-1.5 rounded-md text-[#475569] dark:text-[#94A3B8] hover:text-[#0066FF] dark:hover:text-[#00D2FF] cursor-pointer"
-                            aria-label={`Edit ski ${ski.id}`}
+                            aria-label={tx(`Endre ski ${ski.id}`, `Edit ski ${ski.id}`)}
                           >
                             <Edit2 size={14} />
                           </button>
@@ -397,7 +397,7 @@ export const FleetView: React.FC<FleetViewProps> = ({
                             type="button"
                             onClick={() => setConfirmDeleteId(ski.id)}
                             className="p-1.5 rounded-md text-[#475569] dark:text-[#94A3B8] hover:text-red-500 cursor-pointer"
-                            aria-label={`Delete ski ${ski.id}`}
+                            aria-label={tx(`Slett ski ${ski.id}`, `Delete ski ${ski.id}`)}
                           >
                             <Trash2 size={14} />
                           </button>
@@ -429,7 +429,7 @@ export const FleetView: React.FC<FleetViewProps> = ({
                       {ski.nickname ? `${ski.nickname} (#${ski.id})` : `#${ski.id}`}
                     </div>
                     <div className="text-xs font-mono text-[#475569] dark:text-[#94A3B8]">
-                      {ski.brand} · {ski.grind || 'Base'} · {ski.construction}
+                      {ski.brand} · {ski.grind || tx('ukjent slip', 'unknown grind')} · {term(ski.construction)}
                     </div>
                   </div>
                   <button
@@ -444,13 +444,13 @@ export const FleetView: React.FC<FleetViewProps> = ({
                         : 'border-[#E2E8F0] dark:border-[#1E293B] text-[#475569] dark:text-[#94A3B8]'
                     }`}
                   >
-                    {selected ? 'Selected' : 'Compare'}
+                    {selected ? tx('Valgt', 'Selected') : tx('Sammenlign', 'Compare')}
                   </button>
                 </div>
 
                 <div className="mt-4 pt-3 border-t border-[#E2E8F0] dark:border-[#1E293B] grid grid-cols-3 gap-2 font-mono text-xs tabular-nums">
                   <div>
-                    <div className="text-[10px] text-[#94A3B8]">EB Z</div>
+                    <div className="text-[10px] text-[#94A3B8]">{tx('Z', 'Z')}</div>
                     <div className="font-bold">{auth ? auth.bayesianZ.toFixed(2) : '—'}</div>
                   </div>
                   <div>
@@ -482,7 +482,7 @@ export const FleetView: React.FC<FleetViewProps> = ({
           >
             <div className="px-6 py-4 border-b border-[#E2E8F0] dark:border-[#1E293B] flex items-center justify-between">
               <h3 className="font-display text-base font-extrabold">
-                {isNewModal ? 'Add Ski Pair to Park' : `Edit Ski #${editingSki.id}`}
+                {isNewModal ? tx('Legg til skipar', 'Add pair') : tx(`Endre ski #${editingSki.id}`, `Edit Ski #${editingSki.id}`)}
               </h3>
               <button
                 type="button"
@@ -497,7 +497,7 @@ export const FleetView: React.FC<FleetViewProps> = ({
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block font-semibold text-[#475569] dark:text-[#94A3B8] mb-1">
-                    Sticker / Pair ID *
+                    {tx('Nummer på skiene *', 'Number on the skis *')}
                   </label>
                   <input
                     type="text"
@@ -505,19 +505,19 @@ export const FleetView: React.FC<FleetViewProps> = ({
                     disabled={!isNewModal}
                     value={editingSki.id}
                     onChange={(e) => setEditingSki({ ...editingSki, id: e.target.value })}
-                    placeholder="f.eks. 12"
+                    placeholder={tx('f.eks. 12', 'e.g. 12')}
                     className="w-full h-9 px-3 rounded-lg bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B] font-mono disabled:opacity-60"
                   />
                 </div>
                 <div>
                   <label className="block font-semibold text-[#475569] dark:text-[#94A3B8] mb-1">
-                    Nickname (Optional)
+                    {tx('Kallenavn (valgfritt)', 'Nickname (Optional)')}
                   </label>
                   <input
                     type="text"
                     value={editingSki.nickname || ''}
                     onChange={(e) => setEditingSki({ ...editingSki, nickname: e.target.value })}
-                    placeholder="e.g. Falun Rocket"
+                    placeholder={tx('f.eks. Rennskia', 'e.g. Falun Rocket')}
                     className="w-full h-9 px-3 rounded-lg bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B]"
                   />
                 </div>
@@ -526,7 +526,7 @@ export const FleetView: React.FC<FleetViewProps> = ({
               <div className="grid grid-cols-3 gap-3">
                 <div>
                   <label className="block font-semibold text-[#475569] dark:text-[#94A3B8] mb-1">
-                    Brand
+                    {tx('Merke', 'Brand')}
                   </label>
                   <select
                     value={editingSki.brand}
@@ -542,7 +542,7 @@ export const FleetView: React.FC<FleetViewProps> = ({
                 </div>
                 <div>
                   <label className="block font-semibold text-[#475569] dark:text-[#94A3B8] mb-1">
-                    Technique
+                    {tx('Teknikk', 'Technique')}
                   </label>
                   <select
                     value={editingSki.technique}
@@ -554,13 +554,13 @@ export const FleetView: React.FC<FleetViewProps> = ({
                     }
                     className="w-full h-9 px-2.5 rounded-lg bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B]"
                   >
-                    <option value="Skate">Skate</option>
-                    <option value="Classic">Classic</option>
+                    <option value="Skate">{tx('Skøyting', 'Skate')}</option>
+                    <option value="Classic">{tx('Klassisk', 'Classic')}</option>
                   </select>
                 </div>
                 <div>
                   <label className="block font-semibold text-[#475569] dark:text-[#94A3B8] mb-1">
-                    Construction
+                    {tx('Type', 'Type')}
                   </label>
                   <select
                     value={editingSki.construction}
@@ -572,10 +572,10 @@ export const FleetView: React.FC<FleetViewProps> = ({
                     }
                     className="w-full h-9 px-2.5 rounded-lg bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B]"
                   >
-                    <option value="Cold">Cold</option>
-                    <option value="Universal">Universal</option>
-                    <option value="Warm">Warm</option>
-                    <option value="Wet">Wet</option>
+                    <option value="Cold">{tx('Kald', 'Cold')}</option>
+                    <option value="Universal">{tx('Universal', 'Universal')}</option>
+                    <option value="Warm">{tx('Varm', 'Warm')}</option>
+                    <option value="Wet">{tx('Våt', 'Wet')}</option>
                   </select>
                 </div>
               </div>
@@ -583,7 +583,7 @@ export const FleetView: React.FC<FleetViewProps> = ({
               <div className="grid grid-cols-3 gap-3">
                 <div>
                   <label className="block font-semibold text-[#475569] dark:text-[#94A3B8] mb-1">
-                    Model
+                    {tx('Modell', 'Model')}
                   </label>
                   <input
                     type="text"
@@ -594,19 +594,19 @@ export const FleetView: React.FC<FleetViewProps> = ({
                 </div>
                 <div>
                   <label className="block font-semibold text-[#475569] dark:text-[#94A3B8] mb-1">
-                    Stone Grind
+                    {tx('Steinslip', 'Stone Grind')}
                   </label>
                   <input
                     type="text"
                     value={editingSki.grind}
                     onChange={(e) => setEditingSki({ ...editingSki, grind: e.target.value })}
-                    placeholder="f.eks. fin lineær"
+                    placeholder={tx('f.eks. fin lineær', 'e.g. fine linear')}
                     className="w-full h-9 px-3 rounded-lg bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B] font-mono"
                   />
                 </div>
                 <div>
                   <label className="block font-semibold text-[#475569] dark:text-[#94A3B8] mb-1">
-                    Athlete Owner
+                    {tx('Utøver', 'Athlete')}
                   </label>
                   <select
                     value={editingSki.owner_id}
@@ -625,12 +625,12 @@ export const FleetView: React.FC<FleetViewProps> = ({
               {/* Camber DNA Inputs */}
               <div className="pt-2 border-t border-[#E2E8F0] dark:border-[#1E293B]">
                 <p className="font-mono uppercase tracking-wider text-[10px] font-bold text-[#0066FF] dark:text-[#00D2FF] mb-2">
-                  Digital Twin Camber DNA
+                  {tx('Spenn og trykksoner (valgfritt)', 'Camber and pressure zones (optional)')}
                 </p>
                 <div className="grid grid-cols-4 gap-2.5">
                   <div>
                     <label className="block font-mono text-[11px] text-[#475569] dark:text-[#94A3B8] mb-1">
-                      FA (Stiff)
+                      {tx('FA (stivhet)', 'FA (stiffness)')}
                     </label>
                     <input
                       type="number"
@@ -647,7 +647,7 @@ export const FleetView: React.FC<FleetViewProps> = ({
                   </div>
                   <div>
                     <label className="block font-mono text-[11px] text-[#475569] dark:text-[#94A3B8] mb-1">
-                      HR (mm)
+                      {tx('HR (mm)', 'HR (mm)')}
                     </label>
                     <input
                       type="number"
@@ -664,7 +664,7 @@ export const FleetView: React.FC<FleetViewProps> = ({
                   </div>
                   <div>
                     <label className="block font-mono text-[11px] text-[#475569] dark:text-[#94A3B8] mb-1">
-                      P1 (Front)
+                      {tx('P1 (foran)', 'P1 (Front)')}
                     </label>
                     <input
                       type="number"
@@ -681,7 +681,7 @@ export const FleetView: React.FC<FleetViewProps> = ({
                   </div>
                   <div>
                     <label className="block font-mono text-[11px] text-[#475569] dark:text-[#94A3B8] mb-1">
-                      P2 (Rear)
+                      {tx('P2 (bak)', 'P2 (Rear)')}
                     </label>
                     <input
                       type="number"
@@ -705,13 +705,13 @@ export const FleetView: React.FC<FleetViewProps> = ({
                   onClick={() => setEditingSki(null)}
                   className="h-9 px-4 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] font-semibold cursor-pointer"
                 >
-                  Cancel
+                  {tx('Avbryt', 'Cancel')}
                 </button>
                 <button
                   type="submit"
                   className="h-9 px-5 rounded-lg bg-[#0066FF] hover:bg-[#0052CC] text-white font-bold cursor-pointer"
                 >
-                  {isNewModal ? 'Add Pair' : 'Save Changes'}
+                  {isNewModal ? tx('Legg til', 'Add Pair') : tx('Lagre', 'Save Changes')}
                 </button>
               </div>
             </form>
@@ -729,9 +729,9 @@ export const FleetView: React.FC<FleetViewProps> = ({
             className="w-full max-w-sm bg-white dark:bg-[#111827] border border-[#E2E8F0] dark:border-[#1E293B] rounded-2xl p-5 space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
-            <h3 className="font-display text-base font-bold">Delete Ski #{confirmDeleteId}?</h3>
+            <h3 className="font-display text-base font-bold">{tx('Slette ski #', 'Delete Ski #')}{confirmDeleteId}?</h3>
             <p className="text-xs text-[#475569] dark:text-[#94A3B8]">
-              This removes the ski from your active park. Historical sessions referencing this ID remain intact.
+              {tx('Paret fjernes fra skiparken. Gamle tester med paret blir stående.', 'The pair is removed from your ski park. Old tests with it are kept.')}
             </p>
             <div className="flex justify-end gap-2">
               <button
@@ -739,7 +739,7 @@ export const FleetView: React.FC<FleetViewProps> = ({
                 onClick={() => setConfirmDeleteId(null)}
                 className="h-9 px-3.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] text-xs font-semibold cursor-pointer"
               >
-                Cancel
+                {tx('Avbryt', 'Cancel')}
               </button>
               <button
                 type="button"
@@ -750,7 +750,7 @@ export const FleetView: React.FC<FleetViewProps> = ({
                 }}
                 className="h-9 px-3.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-bold cursor-pointer"
               >
-                Delete
+                {tx('Slett', 'Delete')}
               </button>
             </div>
           </div>

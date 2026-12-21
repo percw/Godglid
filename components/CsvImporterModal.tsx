@@ -85,7 +85,7 @@ export const CsvImporterModal: React.FC<CsvImporterModalProps> = ({
   onImport,
   onClose,
 }) => {
-  const { lang } = useI18n();
+  const { lang, tx } = useI18n();
   const [target, setTarget] = useState<ImportTarget>('skis');
   const [fileName, setFileName] = useState<string>('');
   const [headers, setHeaders] = useState<string[]>([]);
@@ -359,7 +359,7 @@ export const CsvImporterModal: React.FC<CsvImporterModalProps> = ({
                     {a.name}
                   </option>
                 ))}
-                <option value="unassigned">Unassigned</option>
+                <option value="unassigned">{tx('Ingen utøver', 'No athlete')}</option>
               </select>
             </div>
 
@@ -384,33 +384,33 @@ export const CsvImporterModal: React.FC<CsvImporterModalProps> = ({
           {headers.length > 0 && (
             <div className="space-y-3">
               <div className="text-xs font-mono uppercase tracking-wider font-bold text-[#475569] dark:text-[#94A3B8]">
-                {lang === 'no' ? 'Kolonnekobling' : 'Column Mapping'} ({rows.length} rows)
+                {lang === 'no' ? 'Kolonnekobling' : 'Column Mapping'} ({rows.length} {tx('rader)', 'rows)')}
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                 {(target === 'skis'
                   ? [
-                      ['id', 'Ski ID *'],
-                      ['nickname', 'Nickname'],
-                      ['brand', 'Brand'],
-                      ['model', 'Model'],
-                      ['technique', 'Technique'],
-                      ['construction', 'Construction'],
-                      ['grind', 'Grind'],
+                      ['id', tx('Skinummer *', 'Ski number *')],
+                      ['nickname', tx('Kallenavn', 'Nickname')],
+                      ['brand', tx('Merke', 'Brand')],
+                      ['model', tx('Modell', 'Model')],
+                      ['technique', tx('Teknikk', 'Technique')],
+                      ['construction', tx('Type', 'Type')],
+                      ['grind', tx('Slip', 'Grind')],
                       ['fa', 'FA'],
                       ['hr', 'HR'],
                     ]
                   : [
-                      ['ski_id', 'Ski ID *'],
-                      ['date', 'Date'],
-                      ['location', 'Venue'],
-                      ['test_id', 'Session / Heat ID'],
-                      ['rank', 'Rank'],
-                      ['diff', 'Diff (cm)'],
-                      ['air_temp', 'Air Temp'],
-                      ['snow_temp', 'Snow Temp'],
-                      ['humidity', 'Humidity'],
-                      ['grind', 'Grind'],
-                      ['notes', 'Notes'],
+                      ['ski_id', tx('Skinummer *', 'Ski number *')],
+                      ['date', tx('Dato', 'Date')],
+                      ['location', tx('Sted', 'Venue')],
+                      ['test_id', tx('Test-ID', 'Test ID')],
+                      ['rank', tx('Plass', 'Rank')],
+                      ['diff', tx('Bak (cm)', 'Behind (cm)')],
+                      ['air_temp', tx('Lufttemperatur', 'Air Temp')],
+                      ['snow_temp', tx('Snøtemperatur', 'Snow Temp')],
+                      ['humidity', tx('Fuktighet', 'Humidity')],
+                      ['grind', tx('Slip', 'Grind')],
+                      ['notes', tx('Notater', 'Notes')],
                     ]
                 ).map(([field, label]) => {
                   const currentVal = target === 'skis' ? skiMap[field] || '' : sessMap[field] || '';
@@ -428,7 +428,7 @@ export const CsvImporterModal: React.FC<CsvImporterModalProps> = ({
                         }
                         className="w-full h-8 px-2 rounded-lg bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B] text-xs font-mono"
                       >
-                        <option value="">— Skip —</option>
+                        <option value="">{tx('Hopp over', 'Skip')}</option>
                         {headers.map((h) => (
                           <option key={h} value={h}>
                             {h}

@@ -1,11 +1,11 @@
 import type { Athlete, Ski, TeamProfile, Tester, TestResult, TestSession } from './types';
 
 export const STORAGE_KEYS = {
-  SKIS: 'godglid_demo_skis_v3',
-  SESSIONS: 'godglid_demo_sessions_v3',
-  ATHLETES: 'godglid_demo_athletes_v3',
-  TESTERS: 'godglid_demo_testers_v3',
-  TEAM: 'godglid_demo_team_v3',
+  SKIS: 'godglid_demo_skis_v4',
+  SESSIONS: 'godglid_demo_sessions_v4',
+  ATHLETES: 'godglid_demo_athletes_v4',
+  TESTERS: 'godglid_demo_testers_v4',
+  TEAM: 'godglid_demo_team_v4',
   THEME: 'godglid_theme',
 };
 
@@ -154,7 +154,16 @@ function kickTest(date: string, location: string, snowTemp: number) {
     if (p.grip === undefined) return [];
     const kick = Math.min(10, Math.max(1, p.grip + (variation(p.id + date) % 3) - 1));
     const glide = Math.max(1, 9 - Math.round(glideLag(p, snowTemp, date) / 15));
-    return [{ ski_id: p.id, grind: p.grind, kick_score: kick, glide_score: glide }];
+    return [
+      {
+        ski_id: p.id,
+        grind: p.grind,
+        kick_score: kick,
+        glide_score: glide,
+        kick_base: 'Grunnvoks',
+        kick_top: snowTemp < -5 ? 'Festevoks kald' : 'Festevoks middels',
+      },
+    ];
   })
     .sort((a, b) => b.kick_score - a.kick_score || b.glide_score - a.glide_score)
     .map((r, i) => ({ ...r, id: `${session.id}-${i + 1}`, rank: i + 1, diff_cm: 0 }));

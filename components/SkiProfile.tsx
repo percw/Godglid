@@ -46,7 +46,7 @@ export const SkiProfile: React.FC<SkiProfileProps> = ({
   onOpenQrStickers,
   isDark = false,
 }) => {
-  const { lang, t } = useI18n();
+  const { lang, t, tx, term } = useI18n();
   const [onlyCurrentGrind, setOnlyCurrentGrind] = useState(Boolean(ski.current_grind_since));
   const [showRegrindForm, setShowRegrindForm] = useState(false);
   const [newGrind, setNewGrind] = useState('');
@@ -176,7 +176,7 @@ export const SkiProfile: React.FC<SkiProfileProps> = ({
                 {ski.nickname ? `${ski.nickname} (#${ski.id})` : `Ski #${ski.id}`}
               </h2>
               <span className="font-mono text-xs text-[#0066FF] dark:text-[#00D2FF] font-bold">
-                {ski.technique}
+                {term(ski.technique)}
               </span>
               {ski.current_grind_since && (
                 <span className="font-mono text-[10px] px-2 py-0.5 rounded bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
@@ -185,7 +185,7 @@ export const SkiProfile: React.FC<SkiProfileProps> = ({
               )}
             </div>
             <p className="text-xs font-mono text-[#475569] dark:text-[#94A3B8] mt-0.5">
-              {ski.brand} {ski.model} · Grind {ski.grind || 'Base'} · {ski.construction}
+              {ski.brand} {ski.model} {tx('· Slip ', '· Grind ')}{ski.grind || tx('ukjent slip', 'unknown grind')} · {term(ski.construction)}
             </p>
           </div>
 
@@ -213,7 +213,7 @@ export const SkiProfile: React.FC<SkiProfileProps> = ({
               type="button"
               onClick={onClose}
               className="h-9 w-9 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] flex items-center justify-center text-[#475569] dark:text-[#94A3B8] hover:text-[#0E1726] dark:hover:text-[#F1F5F9] cursor-pointer"
-              aria-label="Close Digital Twin"
+              aria-label={tx('Lukk skiprofilen', 'Close ski profile')}
             >
               <X size={18} />
             </button>
@@ -252,7 +252,7 @@ export const SkiProfile: React.FC<SkiProfileProps> = ({
               </div>
               {preGrindCount > 0 && onlyCurrentGrind && (
                 <span className="text-[11px] font-mono text-amber-600 dark:text-amber-400">
-                  {preGrindCount} {t('regrind.preGrindTag').toLowerCase()} hidden
+                  {preGrindCount} {t('regrind.preGrindTag').toLowerCase()} {tx('skjult', 'hidden')}
                 </span>
               )}
             </div>
@@ -297,7 +297,7 @@ export const SkiProfile: React.FC<SkiProfileProps> = ({
                     required
                     value={newGrind}
                     onChange={(e) => setNewGrind(e.target.value)}
-                    placeholder="f.eks. fin lineær"
+                    placeholder={tx('f.eks. fin lineær', 'e.g. fine linear')}
                     className="w-full h-9 px-3 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-white dark:bg-[#0B0F17] text-sm font-mono"
                   />
                 </div>
@@ -320,7 +320,7 @@ export const SkiProfile: React.FC<SkiProfileProps> = ({
                   <input
                     value={regrindShop}
                     onChange={(e) => setRegrindShop(e.target.value)}
-                    placeholder="e.g. Bull Ski, Tazzari"
+                    placeholder={tx('f.eks. navnet på sliperiet', 'e.g. the name of the grinder')}
                     className="w-full h-9 px-3 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-white dark:bg-[#0B0F17] text-sm"
                   />
                 </div>
@@ -386,7 +386,7 @@ export const SkiProfile: React.FC<SkiProfileProps> = ({
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div className="p-3.5 rounded-xl bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B]">
               <div className="text-[11px] font-mono text-[#475569] dark:text-[#94A3B8]">
-                EB Z-Score
+                {tx('Z-verdi', 'Z-score')}
               </div>
               <div className="font-mono text-xl font-bold tabular-nums mt-1 text-[#059669] dark:text-[#10B981]">
                 {authority
@@ -397,7 +397,7 @@ export const SkiProfile: React.FC<SkiProfileProps> = ({
 
             <div className="p-3.5 rounded-xl bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B]">
               <div className="text-[11px] font-mono text-[#475569] dark:text-[#94A3B8]">
-                Pairwise Elo
+                {tx('Elo', 'Elo')}
               </div>
               <div className="font-mono text-xl font-bold tabular-nums mt-1">
                 {authority?.elo ?? 1500}
@@ -406,16 +406,16 @@ export const SkiProfile: React.FC<SkiProfileProps> = ({
 
             <div className="p-3.5 rounded-xl bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B]">
               <div className="text-[11px] font-mono text-[#475569] dark:text-[#94A3B8] flex items-center gap-1">
-                <Trophy size={11} /> Record
+                <Trophy size={11} /> {tx('Resultater', 'Record')}
               </div>
               <div className="font-mono text-xl font-bold tabular-nums mt-1">
-                {authority ? `${authority.wins}W / ${authority.totalTests}T` : '0T'}
+                {authority ? tx(`${authority.wins} seire / ${authority.totalTests} tester`, `${authority.wins} wins / ${authority.totalTests} tests`) : '0T'}
               </div>
             </div>
 
             <div className="p-3.5 rounded-xl bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B]">
               <div className="text-[11px] font-mono text-[#475569] dark:text-[#94A3B8] flex items-center gap-1">
-                <ThermometerSnowflake size={11} /> Sweet Spot
+                <ThermometerSnowflake size={11} /> {tx('Best ved', 'Best at')}
               </div>
               <div className="font-mono text-xl font-bold tabular-nums mt-1">
                 {authority?.idealTemp !== null && authority?.idealTemp !== undefined
@@ -429,14 +429,14 @@ export const SkiProfile: React.FC<SkiProfileProps> = ({
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
             <div className="lg:col-span-7 space-y-2">
               <h3 className="text-xs font-mono uppercase tracking-wider font-bold text-[#475569] dark:text-[#94A3B8]">
-                Digital Twin Camber &amp; Pressure Zones
+                {tx('Spenn og trykksoner', 'Camber and pressure zones')}
               </h3>
               <CamberCurveSvg skis={[ski]} />
             </div>
 
             <div className="lg:col-span-5 space-y-2">
               <h3 className="text-xs font-mono uppercase tracking-wider font-bold text-[#475569] dark:text-[#94A3B8]">
-                5-Axis Snow Envelope DNA
+                {tx('Styrke på ulikt føre', 'Strength by snow type')}
               </h3>
               <div className="h-[224px] rounded-xl bg-[#F7F9FC] dark:bg-[#0B0F17] border border-[#E2E8F0] dark:border-[#1E293B] p-2">
                 <ResponsiveContainer width="100%" height="100%">
@@ -462,7 +462,7 @@ export const SkiProfile: React.FC<SkiProfileProps> = ({
           {/* Session History Log */}
           <div className="space-y-2">
             <h3 className="text-xs font-mono uppercase tracking-wider font-bold text-[#475569] dark:text-[#94A3B8]">
-              Chronological Test Ledger ({skiHistory.length})
+              {tx('Alle tester med paret (', 'All tests with this pair (')}{skiHistory.length})
             </h3>
             {skiHistory.length === 0 ? (
               <p className="text-sm text-[#475569] dark:text-[#94A3B8] py-4">
@@ -479,12 +479,12 @@ export const SkiProfile: React.FC<SkiProfileProps> = ({
                 <table className="w-full text-left border-collapse text-xs font-mono">
                   <thead>
                     <tr className="bg-[#F7F9FC] dark:bg-[#161F30] border-b border-[#E2E8F0] dark:border-[#1E293B] text-[#475569] dark:text-[#94A3B8]">
-                      <th className="py-2.5 px-3">Date</th>
-                      <th className="py-2.5 px-3">Venue</th>
-                      <th className="py-2.5 px-3">Temp</th>
-                      <th className="py-2.5 px-3">Rank</th>
-                      <th className="py-2.5 px-3">Diff</th>
-                      <th className="py-2.5 px-3">Grind / Track</th>
+                      <th className="py-2.5 px-3">{tx('Dato', 'Date')}</th>
+                      <th className="py-2.5 px-3">{tx('Sted', 'Venue')}</th>
+                      <th className="py-2.5 px-3">{tx('Temp.', 'Temp')}</th>
+                      <th className="py-2.5 px-3">{tx('Plass', 'Rank')}</th>
+                      <th className="py-2.5 px-3">{tx('Bak', 'Behind')}</th>
+                      <th className="py-2.5 px-3">{tx('Slip / spor', 'Grind / Track')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#E2E8F0] dark:divide-[#1E293B]">
@@ -531,7 +531,7 @@ export const SkiProfile: React.FC<SkiProfileProps> = ({
                           {result.diff_cm === 0 ? 'WIN' : `+${result.diff_cm} cm`}
                         </td>
                         <td className="py-2.5 px-3 text-[#475569] dark:text-[#94A3B8]">
-                          {result.grind || ski.grind || 'Base'} · {session.track_state || 'Hard'}
+                          {result.grind || ski.grind || tx('ukjent slip', 'unknown grind')} · {term(session.track_state || 'Hard')}
                         </td>
                       </tr>
                     ))}

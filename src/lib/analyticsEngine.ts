@@ -1,11 +1,16 @@
 import type { Ski, TestSession } from '../../types';
 
 // --- 2027 WORLD CUP & CHAMPIONSHIP VENUE PRESETS ---
+export interface LocalText {
+  no: string;
+  en: string;
+}
+
 export interface VenuePreset {
   id: string;
   name: string;
-  country: string;
-  eventTag?: string;
+  country: LocalText;
+  eventTag?: LocalText;
   elevationM: number;
   lat: number;
   lon: number;
@@ -14,15 +19,15 @@ export interface VenuePreset {
   defaultHumidity: number;
   defaultGrain: 'New' | 'Fine' | 'Coarse' | 'Faceted';
   defaultTrack: 'Hard' | 'Glazed' | 'Soft' | 'Wet' | 'Powder';
-  climateSummary: string;
+  climateSummary: LocalText;
 }
 
 export const VENUE_PRESETS: VenuePreset[] = [
   {
     id: 'falun-2027',
     name: 'Falun — Lugnet',
-    country: 'Sweden',
-    eventTag: 'FIS World Championships · Feb 24 – Mar 7, 2027',
+    country: { no: 'Sverige', en: 'Sweden' },
+    eventTag: { no: 'VM på ski · 24. feb. til 7. mars 2027', en: 'FIS World Championships · Feb 24 – Mar 7, 2027' },
     elevationM: 190,
     lat: 60.619,
     lon: 15.661,
@@ -31,13 +36,13 @@ export const VENUE_PRESETS: VenuePreset[] = [
     defaultHumidity: 78,
     defaultGrain: 'Fine',
     defaultTrack: 'Hard',
-    climateSummary: 'Low-altitude Dalarna inland climate; transformed artificial/natural base that glazes quickly in sun.',
+    climateSummary: { no: 'Innlandsklima i lavlandet. Omdannet snø som fort blir blank i sol.', en: 'Low inland climate. Transformed snow that glazes quickly in the sun.' },
   },
   {
     id: 'holmenkollen',
     name: 'Oslo — Holmenkollen',
-    country: 'Norway',
-    eventTag: 'World Cup 50km Classic/Skate',
+    country: { no: 'Norge', en: 'Norway' },
+    eventTag: { no: 'Verdenscup, femmila', en: 'World Cup 50km Classic/Skate' },
     elevationM: 325,
     lat: 59.964,
     lon: 10.667,
@@ -46,13 +51,13 @@ export const VENUE_PRESETS: VenuePreset[] = [
     defaultHumidity: 88,
     defaultGrain: 'Coarse',
     defaultTrack: 'Wet',
-    climateSummary: 'Maritime fjord humidity, frequent fog, high-moisture transformed tracks near 0°C.',
+    climateSummary: { no: 'Fuktig luft fra fjorden og ofte tåke. Våt, omdannet snø rundt null.', en: 'Humid fjord air and frequent fog. Wet, transformed snow around zero.' },
   },
   {
     id: 'ruka',
     name: 'Ruka — Kuusamo',
-    country: 'Finland',
-    eventTag: 'World Cup Opener',
+    country: { no: 'Finland', en: 'Finland' },
+    eventTag: { no: 'Verdenscupåpning', en: 'World Cup Opener' },
     elevationM: 310,
     lat: 66.167,
     lon: 29.136,
@@ -61,13 +66,13 @@ export const VENUE_PRESETS: VenuePreset[] = [
     defaultHumidity: 82,
     defaultGrain: 'Fine',
     defaultTrack: 'Hard',
-    climateSummary: 'Early-season subarctic cold with stored snow base and aggressive fresh cold crystals.',
+    climateSummary: { no: 'Kaldt tidlig i sesongen. Lagret snø med skarpe, ferske krystaller på toppen.', en: 'Cold early season. Stored snow with sharp, fresh crystals on top.' },
   },
   {
     id: 'lillehammer',
     name: 'Lillehammer — Birkebeineren',
-    country: 'Norway',
-    eventTag: 'World Cup Classic & Skiathlon',
+    country: { no: 'Norge', en: 'Norway' },
+    eventTag: { no: 'Verdenscup, klassisk og skiathlon', en: 'World Cup Classic & Skiathlon' },
     elevationM: 485,
     lat: 61.132,
     lon: 10.506,
@@ -76,13 +81,13 @@ export const VENUE_PRESETS: VenuePreset[] = [
     defaultHumidity: 80,
     defaultGrain: 'Fine',
     defaultTrack: 'Hard',
-    climateSummary: 'Dry inland Norwegian winter tracks; firm corduroy climbs and fast stadium descents.',
+    climateSummary: { no: 'Tørt innlandsklima. Harde spor i motbakkene og fort ned mot stadion.', en: 'Dry inland climate. Firm tracks uphill and fast descents to the stadium.' },
   },
   {
     id: 'davos',
     name: 'Davos — Flüela',
-    country: 'Switzerland',
-    eventTag: 'High-Altitude World Cup',
+    country: { no: 'Sveits', en: 'Switzerland' },
+    eventTag: { no: 'Verdenscup i høyden', en: 'High-Altitude World Cup' },
     elevationM: 1560,
     lat: 46.803,
     lon: 9.836,
@@ -91,13 +96,13 @@ export const VENUE_PRESETS: VenuePreset[] = [
     defaultHumidity: 62,
     defaultGrain: 'Faceted',
     defaultTrack: 'Hard',
-    climateSummary: 'High alpine dry cold, abrasive cold-crystal friction, low relative humidity.',
+    climateSummary: { no: 'Tørr kulde i høyden. Skarpe krystaller og lav luftfuktighet.', en: 'Dry cold at altitude. Sharp crystals and low humidity.' },
   },
   {
     id: 'toblach',
     name: 'Toblach — Nordic Arena',
-    country: 'Italy',
-    eventTag: 'Tour de Ski Stage',
+    country: { no: 'Italia', en: 'Italy' },
+    eventTag: { no: 'Etappe i Tour de Ski', en: 'Tour de Ski Stage' },
     elevationM: 1256,
     lat: 46.726,
     lon: 12.222,
@@ -106,13 +111,13 @@ export const VENUE_PRESETS: VenuePreset[] = [
     defaultHumidity: 68,
     defaultGrain: 'Fine',
     defaultTrack: 'Glazed',
-    climateSummary: 'Dolomites valley inversion cold; dense artificial ribbon with glazed morning corners.',
+    climateSummary: { no: 'Kald dalbunn. Tett kunstsnø som er blank om morgenen.', en: 'Cold valley floor. Dense artificial snow, glazed in the morning.' },
   },
   {
     id: 'val-di-fiemme',
     name: 'Val di Fiemme — Lago di Tesero',
-    country: 'Italy',
-    eventTag: 'Tour de Ski Final / Alpine Venue',
+    country: { no: 'Italia', en: 'Italy' },
+    eventTag: { no: 'Finale i Tour de Ski', en: 'Tour de Ski Final / Alpine Venue' },
     elevationM: 860,
     lat: 46.286,
     lon: 11.519,
@@ -121,13 +126,13 @@ export const VENUE_PRESETS: VenuePreset[] = [
     defaultHumidity: 74,
     defaultGrain: 'Coarse',
     defaultTrack: 'Glazed',
-    climateSummary: 'Sun-exposed artificial Dolomite snow; sharp freeze-thaw cycles and icy morning base.',
+    climateSummary: { no: 'Kunstsnø i sola. Tiner om dagen, fryser om natta og er isete om morgenen.', en: 'Artificial snow in the sun. Thaws by day, freezes at night, icy in the morning.' },
   },
   {
     id: 'canmore',
     name: 'Canmore — Nordic Centre',
-    country: 'Canada',
-    eventTag: 'North American World Cup',
+    country: { no: 'Canada', en: 'Canada' },
+    eventTag: { no: 'Verdenscup i Nord-Amerika', en: 'North American World Cup' },
     elevationM: 1400,
     lat: 51.093,
     lon: -115.388,
@@ -136,12 +141,12 @@ export const VENUE_PRESETS: VenuePreset[] = [
     defaultHumidity: 58,
     defaultGrain: 'Faceted',
     defaultTrack: 'Hard',
-    climateSummary: 'Rocky Mountain continental dry snow; squeaky cold friction with chinook swings.',
+    climateSummary: { no: 'Tørr og kald snø, men været kan slå raskt om til mildt.', en: 'Dry, cold snow, but the weather can turn mild quickly.' },
   },
   {
     id: 'custom',
     name: 'Custom / Any Venue',
-    country: 'Global',
+    country: { no: 'Hvor som helst', en: 'Global' },
     elevationM: 350,
     lat: 60.619,
     lon: 15.661,
@@ -150,7 +155,7 @@ export const VENUE_PRESETS: VenuePreset[] = [
     defaultHumidity: 75,
     defaultGrain: 'Fine',
     defaultTrack: 'Hard',
-    climateSummary: 'Equal-weight global prediction using purely snow physics, temperature, humidity, and recency.',
+    climateSummary: { no: 'Svaret bygger på temperatur, fuktighet, føre og hvor nye testene er.', en: 'The answer uses temperature, humidity, snow and how recent the tests are.' },
   },
 ];
 
@@ -390,6 +395,8 @@ export function computeFleetAuthority(
 
 // --- UNIFIED 2027 RACE LAB PREDICTION ENGINE ---
 export interface RacePredictionParams {
+  /** Language of the explanations. English when left out. */
+  lang?: 'no' | 'en';
   venuePresetId: string;
   customVenue: string;
   airTemp: number;
@@ -452,33 +459,40 @@ function evaluateCamberPhysics(
   params: RacePredictionParams
 ): { bonus: number; factors: PredictionFactor[] } {
   let bonus = 0;
+  const tx = (no: string, en: string) => (params.lang === 'no' ? no : en);
   const factors: PredictionFactor[] = [];
 
   // 1. Construction match
   if (params.airTemp <= -8 && ski.construction === 'Cold') {
     bonus += 6;
-    factors.push({ label: 'Cold Construction', impact: 'positive', detail: 'Matched to sub -8°C dry friction' });
+    factors.push({ label: tx('Kald ski', 'Cold ski'), impact: 'positive', detail: tx('Laget for tørr snø under -8 °C', 'Made for dry snow below -8 °C') });
   } else if (params.airTemp >= -1 && (ski.construction === 'Warm' || ski.construction === 'Wet')) {
     bonus += 6;
-    factors.push({ label: 'Warm/Wet Profile', impact: 'positive', detail: 'High water-clearance camber for near-zero tracks' });
+    factors.push({ label: tx('Varm ski', 'Warm ski'), impact: 'positive', detail: tx('Laget for vann i sporet rundt null', 'Made for water in the track around zero') });
   } else if (params.airTemp > -8 && params.airTemp < -1 && ski.construction === 'Universal') {
     bonus += 4;
-    factors.push({ label: 'Universal Balance', impact: 'positive', detail: 'Optimal mid-range pressure distribution' });
+    factors.push({ label: tx('Universalski', 'Universal ski'), impact: 'positive', detail: tx('Passer godt i denne temperaturen', 'Suits this temperature well') });
   }
 
   // 2. Camber DNA (FA/HR/P1/P2) match to track state
   if (typeof ski.hr === 'number' && ski.hr > 0) {
     if ((params.trackState === 'Hard' || params.trackState === 'Glazed') && ski.hr <= 2.4) {
       bonus += 4;
-      factors.push({ label: 'Low-Gap Tracking', impact: 'positive', detail: `HR ${ski.hr.toFixed(1)}mm stabilizes on ${params.trackState.toLowerCase()} base` });
+      factors.push({ label: tx('Lavt spenn', 'Low camber'), impact: 'positive', detail: tx(`HR ${ski.hr.toFixed(1)} mm er stabilt på hardt spor`, `HR ${ski.hr.toFixed(1)} mm is stable on a hard track`) });
     } else if ((params.trackState === 'Soft' || params.trackState === 'Wet') && ski.hr >= 2.5) {
       bonus += 4;
-      factors.push({ label: 'High-Bridge Clearance', impact: 'positive', detail: `HR ${ski.hr.toFixed(1)}mm prevents suction in ${params.trackState.toLowerCase()} snow` });
+      factors.push({ label: tx('Høyt spenn', 'High camber'), impact: 'positive', detail: tx(`HR ${ski.hr.toFixed(1)} mm suger seg mindre fast i løs og våt snø`, `HR ${ski.hr.toFixed(1)} mm sticks less in soft and wet snow`) });
     }
   }
 
   return { bonus, factors };
 }
+
+const PRODUCT_NAMES_NO: Record<string, string> = {
+  Paraffin: 'Glider',
+  Structure: 'Struktur',
+  Other: 'Annet',
+};
 
 export function run2027Prediction(
   skis: Ski[],
@@ -486,6 +500,7 @@ export function run2027Prediction(
   params: RacePredictionParams
 ): RacePredictionItem[] {
   const onlyCurrentGrind = params.onlyCurrentGrind ?? true;
+  const tx = (no: string, en: string) => (params.lang === 'no' ? no : en);
   const preset = VENUE_PRESETS.find((v) => v.id === params.venuePresetId) || VENUE_PRESETS[0];
   const eloMap = computeFleetElo(skis, sessions, { onlyCurrentGrind });
 
@@ -609,30 +624,30 @@ export function run2027Prediction(
         const factors: PredictionFactor[] = [...r.physics.factors];
         if (r.bayesianZ < -0.55) {
           factors.unshift({
-            label: 'Fastest Kernel Z-Score',
+            label: tx('Raskest på likt føre', 'Fastest in similar conditions'),
             impact: 'positive',
-            detail: `EB Z ${r.bayesianZ.toFixed(2)} across ${r.rawCount} matched sessions`,
+            detail: tx(`Z ${r.bayesianZ.toFixed(2)} i ${r.rawCount} tester`, `Z ${r.bayesianZ.toFixed(2)} in ${r.rawCount} tests`),
           });
         }
         if (r.elo >= 1535) {
           factors.push({
-            label: 'High Pairwise Elo',
+            label: tx('Slår de andre parene', 'Beats the other pairs'),
             impact: 'positive',
-            detail: `Elo ${r.elo} in head-to-head fleet battles`,
+            detail: tx(`Elo ${r.elo} mot resten av skiparken`, `Elo ${r.elo} against the other pairs`),
           });
         }
         if (r.venueHits > 0) {
           factors.push({
-            label: 'Proven at This Venue',
+            label: tx('Testet her før', 'Tested here before'),
             impact: 'positive',
-            detail: `${r.venueHits} matched test${r.venueHits > 1 ? 's' : ''} on ${preset.name.split('—')[0].trim()}`,
+            detail: tx(`Antall tester her: ${r.venueHits}`, `Tests here: ${r.venueHits}`),
           });
         }
         if (r.rawCount <= 2) {
           factors.push({
-            label: 'Shrunk Low Sample',
+            label: tx('Få tester', 'Few tests'),
             impact: 'neutral',
-            detail: `Only ${r.rawCount} test${r.rawCount > 1 ? 's' : ''}; Bayesian prior applied`,
+            detail: tx('Svaret er usikkert til du har testet mer', 'The answer is uncertain until you test more'),
           });
         }
 
@@ -727,16 +742,16 @@ export function run2027Prediction(
         const factors: PredictionFactor[] = [];
         if (e.bayesianZ < -0.3) {
           factors.unshift({
-            label: 'Fleet-Wide Speed Edge',
+            label: tx('Raskere enn andre slip', 'Faster than other grinds'),
             impact: 'positive',
-            detail: `EB Z ${e.bayesianZ.toFixed(2)} across ${e.count} starts`,
+            detail: tx(`Z ${e.bayesianZ.toFixed(2)} i ${e.count} resultater`, `Z ${e.bayesianZ.toFixed(2)} in ${e.count} results`),
           });
         }
         return {
           id: e.grind,
           target: 'Grind' as const,
           title: e.grind,
-          subtitle: 'Stone Grind Pattern',
+          subtitle: tx('Steinslip', 'Stone grind'),
           compositeScore: score,
           bayesianZ: e.bayesianZ,
           elo: Math.round(1500 - e.bayesianZ * 60),
@@ -820,7 +835,7 @@ export function run2027Prediction(
         id: p.name,
         target: 'Product' as const,
         title: p.name,
-        subtitle: `${p.category} · Matched Product Test`,
+        subtitle: tx(PRODUCT_NAMES_NO[p.category] || p.category, p.category),
         compositeScore: score,
         bayesianZ: p.bayesianZ,
         elo: Math.round(1500 - p.bayesianZ * 55),
@@ -833,14 +848,14 @@ export function run2027Prediction(
         physicsBonus: 0,
         factors: [
           {
-            label: 'Chemistry Margin',
+            label: tx('Mot de andre produktene', 'Against the other products'),
             impact: p.bayesianZ <= 0 ? ('positive' as const) : ('negative' as const),
-            detail: `EB Z ${p.bayesianZ.toFixed(2)} across ${p.count} product test${p.count > 1 ? 's' : ''}`,
+            detail: tx(`Z ${p.bayesianZ.toFixed(2)} i ${p.count} tester`, `Z ${p.bayesianZ.toFixed(2)} in ${p.count} tests`),
           },
           {
-            label: 'Condition Fit',
+            label: tx('Likt føre', 'Similar conditions'),
             impact: p.avgSim >= 0.65 ? ('positive' as const) : ('neutral' as const),
-            detail: `${Math.round(p.avgSim * 100)}% thermal & moisture match`,
+            detail: tx(`${Math.round(p.avgSim * 100)} % likt i temperatur og fuktighet`, `${Math.round(p.avgSim * 100)}% similar in temperature and humidity`),
           },
         ],
         recentBestVenue: p.bestVenue,

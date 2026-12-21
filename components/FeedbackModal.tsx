@@ -1,5 +1,6 @@
 import React from 'react';
 import { CheckCircle2, AlertTriangle, X, Info } from 'lucide-react';
+import { useI18n } from '../src/lib/i18n';
 
 interface FeedbackModalProps {
   isOpen: boolean;
@@ -18,8 +19,9 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
   message,
   onClose,
   onConfirm,
-  confirmLabel = 'Confirm',
+  confirmLabel,
 }) => {
+  const { tx } = useI18n();
   if (!isOpen) return null;
 
   const iconMap = {
@@ -63,7 +65,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
             type="button"
             onClick={onClose}
             className="p-1 text-[#94A3B8] hover:text-[#0E1726] dark:hover:text-[#F1F5F9] cursor-pointer"
-            aria-label="Close modal"
+            aria-label={tx('Lukk', 'Close')}
           >
             <X size={18} />
           </button>
@@ -76,7 +78,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
               onClick={onClose}
               className="h-9 px-4 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] text-xs font-semibold text-[#475569] dark:text-[#94A3B8] hover:text-[#0E1726] dark:hover:text-[#F1F5F9] cursor-pointer"
             >
-              Cancel
+              {tx('Avbryt', 'Cancel')}
             </button>
           )}
           <button
@@ -91,7 +93,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
                 : 'bg-[#0066FF] hover:bg-[#0052CC]'
             }`}
           >
-            {onConfirm ? confirmLabel : 'OK'}
+            {onConfirm ? confirmLabel || tx('Bekreft', 'Confirm') : 'OK'}
           </button>
         </div>
       </div>

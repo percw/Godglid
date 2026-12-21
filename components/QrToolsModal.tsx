@@ -24,7 +24,7 @@ interface QrStickerModalProps {
 }
 
 export const QrStickerModal: React.FC<QrStickerModalProps> = ({ skis, teamName, onClose }) => {
-  const { lang } = useI18n();
+  const { lang, tx, term } = useI18n();
   const [qrMap, setQrMap] = useState<Record<string, string>>({});
 
   useEffect(() => {
@@ -106,7 +106,7 @@ export const QrStickerModal: React.FC<QrStickerModalProps> = ({ skis, teamName, 
                   {qrMap[s.id] ? (
                     <img
                       src={qrMap[s.id]}
-                      alt={`QR for ski ${s.id}`}
+                      alt={tx(`QR-kode for ski ${s.id}`, `QR for ski ${s.id}`)}
                       className="w-20 h-20 object-contain"
                     />
                   ) : (
@@ -122,10 +122,10 @@ export const QrStickerModal: React.FC<QrStickerModalProps> = ({ skis, teamName, 
                     <div className="text-xs font-bold truncate">{s.nickname}</div>
                   )}
                   <div className="text-[10px] font-mono text-slate-700 truncate">
-                    {s.brand} · {s.grind || 'Base'}
+                    {s.brand} · {s.grind || tx('ukjent slip', 'unknown grind')}
                   </div>
                   <div className="text-[9px] font-mono text-slate-500">
-                    {s.technique} · {s.construction}
+                    {term(s.technique)} · {term(s.construction)}
                     {s.fa ? ` · FA ${s.fa}` : ''}
                     {s.hr ? ` · HR ${s.hr}` : ''}
                   </div>
@@ -150,7 +150,7 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
   onDetectedSkiId,
   onClose,
 }) => {
-  const { lang } = useI18n();
+  const { lang, tx } = useI18n();
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [cameraError, setCameraError] = useState<string | null>(null);
@@ -371,7 +371,7 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
                     <span className="font-bold">
                       #{s.id} {s.nickname ? `· ${s.nickname}` : ''}
                     </span>
-                    <span className="text-[#64748B]">{s.grind || 'Base'}</span>
+                    <span className="text-[#64748B]">{s.grind || tx('ukjent slip', 'unknown grind')}</span>
                   </button>
                 ))}
               </div>

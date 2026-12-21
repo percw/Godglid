@@ -146,7 +146,7 @@ const SHEET_TITLE_KEY = 'godglid_sheet_title_v1';
 const BACKEND_PREF_KEY = 'godglid_backend_pref_v1';
 
 const App: React.FC = () => {
-  const { lang, t } = useI18n();
+  const { lang, t, tx } = useI18n();
   // Dual Theme: Daylight Snow ('light') & Wax Truck ('dark')
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     try {
@@ -253,6 +253,11 @@ const App: React.FC = () => {
   const [selectedSkiId, setSelectedSkiId] = useState<string | null>(null);
   const [compareSkiIds, setCompareSkiIds] = useState<string[] | null>(null);
   const [viewSessionId, setViewSessionId] = useState<string | null>(null);
+  // Pairs the front page suggested for the next test
+  const [testPreset, setTestPreset] = useState<string[] | undefined>();
+  useEffect(() => {
+    if (activeTab !== 'input') setTestPreset(undefined);
+  }, [activeTab]);
   const [qrStickerSkis, setQrStickerSkis] = useState<Ski[] | null>(null);
   const [qrScannerCallback, setQrScannerCallback] = useState<((skiId: string) => void) | null>(
     null
@@ -316,7 +321,7 @@ const App: React.FC = () => {
       }
     } catch (err: any) {
       setCommunityError(
-        err?.message || 'Could not load Open Glide Network data right now.'
+        err?.message || tx('Fikk ikke hentet Åpent Glidnettverk akkurat nå.', 'Could not load Open Glide Network data right now.')
       );
     } finally {
       setCommunityLoading(false);
@@ -484,8 +489,8 @@ const App: React.FC = () => {
           setFeedback({
             isOpen: true,
             type: 'error',
-            title: 'Google Sheets Sync Error',
-            message: err?.message || 'Could not load data from your Google Sheet.',
+            title: tx('Fikk ikke synkronisert med Google Sheets', 'Google Sheets Sync Error'),
+            message: err?.message || tx('Fikk ikke hentet data fra Google-arket ditt.', 'Could not load data from your Google Sheet.'),
           });
         }
         return false;
@@ -532,7 +537,7 @@ const App: React.FC = () => {
             const profile = await loadOrCreateUserProfile(firebaseUser);
             setActiveTeamId(profile.teamId);
           } catch (err: any) {
-            setAuthError(err?.message || 'Failed to load team profile.');
+            setAuthError(err?.message || tx('Fikk ikke hentet laget.', 'Could not load the team.'));
           } finally {
             setProfileLoading(false);
           }
@@ -590,7 +595,7 @@ const App: React.FC = () => {
         setFeedback({
           isOpen: true,
           type: 'error',
-          title: 'Cloud Sync Error',
+          title: tx('Fikk ikke synkronisert', 'Could not sync'),
           message: err.message,
         });
       }
@@ -656,7 +661,7 @@ const App: React.FC = () => {
     } catch (err: any) {
       if (err?.code !== 'auth/popup-closed-by-user') {
         setAuthError(
-          err?.message || 'Google sign-in was cancelled or blocked. Allow pop-ups and try again.'
+          err?.message || tx('Google-innloggingen ble avbrutt eller blokkert. Tillat sprettoppvinduer og prøv igjen.', 'Google sign-in was cancelled or blocked. Allow pop-ups and try again.')
         );
       }
       return null;
@@ -1013,10 +1018,11 @@ const App: React.FC = () => {
       const next = [newSession, ...(workspaceRef.current?.sessions || sessions)];
       stageSheetDraft(
         'SESSIONS',
-        `Logged ${newSession.is_blind_test ? 'blind ' : ''}session "${newSession.location}" (${newSession.results.length} rows)`,
+        tx(`Ny test på ${newSession.location} (${newSession.results.length} rader)`, `New test at ${newSession.location} (${newSession.results.length} rows)`),
         { sessions: next }
       );
       setActiveTab('dashboard');
+      setViewSessionId(newSession.id);
       return;
     }
 
@@ -1028,12 +1034,7 @@ const App: React.FC = () => {
       persistDemo(STORAGE_KEYS.SESSIONS, updated);
     }
     setActiveTab('dashboard');
-    setFeedback({
-      isOpen: true,
-      type: 'success',
-      title: lang === 'no' ? 'Økt lagret' : 'Session Saved',
-      message: `Logged ${newSession.results.length} results at ${newSession.location}. Fleet Elo & Z-Scores updated.`,
-    });
+    setViewSessionId(newSession.id);
   };
 
   const handleUpdateSession = async (updatedSession: TestSession) => {
@@ -1041,7 +1042,7 @@ const App: React.FC = () => {
       const next = sessions.map((s) => (s.id === updatedSession.id ? updatedSession : s));
       stageSheetDraft(
         'SESSIONS',
-        `Edited session "${updatedSession.location} (${updatedSession.date})"`,
+        tx(`Endret test på ${updatedSession.location} (${updatedSession.date})`, `Edited test at ${updatedSession.location} (${updatedSession.date})`),
         { sessions: next }
       );
       return;
@@ -1062,7 +1063,7 @@ const App: React.FC = () => {
       const next = sessions.filter((s) => s.id !== id);
       stageSheetDraft(
         'SESSIONS',
-        `Deleted session "${target?.location || id}"`,
+        tx(`Slettet test på ${target?.location || id}`, `Deleted test at ${target?.location || id}`),
         { sessions: next },
         true
       );
@@ -1085,7 +1086,7 @@ const App: React.FC = () => {
         : [...skis.filter((s) => s.id !== ski.id), ski];
       stageSheetDraft(
         'SKIS',
-        `${isUpdate ? 'Updated' : 'Added'} ski #${ski.id} (${ski.grind || 'Base'})`,
+        tx(`${isUpdate ? 'Endret' : 'La til'} ski #${ski.id}`, `${isUpdate ? 'Updated' : 'Added'} ski #${ski.id}`),
         { skis: next }
       );
       return;
@@ -1110,7 +1111,7 @@ const App: React.FC = () => {
       const map = new Map<string, Ski>(skis.map((s) => [s.id, s]));
       newSkis.forEach((s) => map.set(s.id, s));
       const next = Array.from(map.values());
-      stageSheetDraft('SKIS', `Added ${newSkis.length} ski pair(s)`, { skis: next });
+      stageSheetDraft('SKIS', tx(`La til ${newSkis.length} skipar`, `Added ${newSkis.length} ski pair(s)`), { skis: next });
       return;
     }
 
@@ -1128,7 +1129,7 @@ const App: React.FC = () => {
   const handleDeleteSki = async (id: string) => {
     if (activeBackendMode === 'sheets') {
       const next = skis.filter((s) => s.id !== id);
-      stageSheetDraft('SKIS', `Deleted ski #${id}`, { skis: next }, true);
+      stageSheetDraft('SKIS', tx(`Slettet ski #${id}`, `Deleted ski #${id}`), { skis: next }, true);
       return;
     }
 
@@ -1155,7 +1156,7 @@ const App: React.FC = () => {
     if (activeBackendMode === 'sheets') {
       stageSheetDraft(
         'ALL',
-        `Imported ${payload.skis.length} ski(s) & ${payload.sessions.length} session(s)`,
+        tx(`Hentet inn ${payload.skis.length} par og ${payload.sessions.length} tester`, `Imported ${payload.skis.length} pairs and ${payload.sessions.length} tests`),
         { skis: nextSkis, sessions: nextSessions }
       );
       return;
@@ -1198,7 +1199,7 @@ const App: React.FC = () => {
     const existing = teamProfile?.raceBags || [];
     const newBag: RaceBag = {
       id: `bag_${Date.now()}`,
-      name: `${payload.venue} — Race Picks`,
+      name: tx(`${payload.venue}: valgte ski`, `${payload.venue}: picked skis`),
       venue: payload.venue,
       race_date: payload.raceDate,
       athlete_id: selectedAthleteId !== 'ALL' ? selectedAthleteId : undefined,
@@ -1207,7 +1208,7 @@ const App: React.FC = () => {
     };
     await handleSaveRaceBags(
       [newBag, ...existing],
-      `Packed ${payload.skiIds.length} Race Lab picks for ${payload.venue}`
+      tx(`Pakket ${payload.skiIds.length} par fra rennlaben til ${payload.venue}`, `Packed ${payload.skiIds.length} pairs from the race lab for ${payload.venue}`)
     );
     setActiveTab('bags');
   };
@@ -1215,7 +1216,7 @@ const App: React.FC = () => {
   const handleUpdateTeamName = async (name: string) => {
     if (activeBackendMode === 'sheets' && teamProfile) {
       const next = { ...teamProfile, name };
-      stageSheetDraft('CONFIG', `Renamed team to "${name}"`, { teamProfile: next });
+      stageSheetDraft('CONFIG', tx(`Endret lagnavnet til «${name}»`, `Renamed team to "${name}"`), { teamProfile: next });
       return;
     }
 
@@ -1242,7 +1243,7 @@ const App: React.FC = () => {
   const handleAddAthlete = async (athlete: Athlete) => {
     if (activeBackendMode === 'sheets') {
       const next = [...athletes, athlete];
-      stageSheetDraft('ATHLETES', `Added athlete "${athlete.name}"`, { athletes: next });
+      stageSheetDraft('ATHLETES', tx(`La til utøveren ${athlete.name}`, `Added athlete "${athlete.name}"`), { athletes: next });
       return;
     }
 
@@ -1261,7 +1262,7 @@ const App: React.FC = () => {
       const next = athletes.filter((a) => a.id !== id);
       stageSheetDraft(
         'ATHLETES',
-        `Removed athlete "${target?.name || id}"`,
+        tx(`Fjernet utøveren ${target?.name || id}`, `Removed athlete "${target?.name || id}"`),
         { athletes: next },
         true
       );
@@ -1280,7 +1281,7 @@ const App: React.FC = () => {
   const handleAddTester = async (tester: Tester) => {
     if (activeBackendMode === 'sheets') {
       const next = [...testers, tester];
-      stageSheetDraft('TESTERS', `Added tester "${tester.name}"`, { testers: next });
+      stageSheetDraft('TESTERS', tx(`La til testeren ${tester.name}`, `Added tester "${tester.name}"`), { testers: next });
       return;
     }
 
@@ -1299,7 +1300,7 @@ const App: React.FC = () => {
       const next = testers.filter((t) => t.id !== id);
       stageSheetDraft(
         'TESTERS',
-        `Removed tester "${target?.name || id}"`,
+        tx(`Fjernet testeren ${target?.name || id}`, `Removed tester "${target?.name || id}"`),
         { testers: next },
         true
       );
@@ -1318,7 +1319,7 @@ const App: React.FC = () => {
   const handleUpdateWaxInventory = async (items: string[]) => {
     if (activeBackendMode === 'sheets' && teamProfile) {
       const next = { ...teamProfile, waxInventory: items };
-      stageSheetDraft('CONFIG', `Updated wax box (${items.length} products)`, {
+      stageSheetDraft('CONFIG', tx(`Oppdaterte smøreskrinet (${items.length} produkter)`, `Updated wax box (${items.length} products)`), {
         teamProfile: next,
       });
       return;
@@ -1378,7 +1379,7 @@ const App: React.FC = () => {
     return (
       <div className="min-h-screen bg-[#F7F9FC] dark:bg-[#0B0F17] flex flex-col items-center justify-center gap-3 text-[#475569] dark:text-[#94A3B8]">
         <Loader2 size={24} className="animate-spin text-[#0066FF] dark:text-[#00D2FF]" />
-        <span className="font-mono text-xs">Loading GodGlid 2027 Workspace...</span>
+        <span className="font-mono text-xs">{tx('Laster GodGlid ...', 'Loading GodGlid ...')}</span>
       </div>
     );
   }
@@ -1426,7 +1427,7 @@ const App: React.FC = () => {
         <div className="min-h-screen bg-[#F7F9FC] dark:bg-[#0B0F17] flex flex-col items-center justify-center gap-3 text-[#475569] dark:text-[#94A3B8]">
           <Loader2 size={24} className="animate-spin text-[#059669] dark:text-[#10B981]" />
           <span className="font-mono text-xs">
-            Loading live data from "{connectedSheetTitle || 'Google Sheet'}"...
+            {tx('Henter data fra "', 'Loading live data from "')}{connectedSheetTitle || 'Google Sheet'}"...
           </span>
         </div>
       );
@@ -1554,7 +1555,7 @@ const App: React.FC = () => {
                 GodGlid
               </div>
               <div className="text-[11px] font-mono text-[#475569] dark:text-[#94A3B8] truncate">
-                {teamProfile?.name || connectedSheetTitle || 'Service Workspace'}
+                {teamProfile?.name || connectedSheetTitle || tx('Skitesting', 'Ski testing')}
               </div>
             </div>
           </div>
@@ -1625,7 +1626,7 @@ const App: React.FC = () => {
                   type="button"
                   disabled={sheetLoading}
                   onClick={handlePullFromSheetWithGuard}
-                  title="Pull latest rows from Google Sheet"
+                  title={tx('Hent siste endringer fra Google-arket', 'Get the latest changes from the Google Sheet')}
                   className="text-[#475569] dark:text-[#94A3B8] hover:text-[#059669] cursor-pointer"
                 >
                   <RefreshCw size={13} className={sheetLoading ? 'animate-spin' : ''} />
@@ -1635,7 +1636,7 @@ const App: React.FC = () => {
           ) : activeBackendMode === 'firebase' ? (
             <div className="px-2.5 py-1.5 text-[11px] font-mono text-[#475569] dark:text-[#94A3B8] flex items-center justify-between">
               <span className="inline-flex items-center gap-1.5 text-[#0066FF] dark:text-[#00D2FF] font-semibold">
-                <Cloud size={13} /> Cloud Synced
+                <Cloud size={13} /> {tx('Synkronisert', 'Synced')}
               </span>
               <span>{teamProfile?.inviteCode}</span>
             </div>
@@ -1785,7 +1786,10 @@ const App: React.FC = () => {
               onSelectSki={(id) => setSelectedSkiId(id)}
               onSelectSession={(id) => setViewSessionId(id)}
               onOpenRaceLab={() => setActiveTab('racelab')}
-              onOpenNewTest={() => setActiveTab('input')}
+              onOpenNewTest={(skiIds) => {
+                setTestPreset(skiIds);
+                setActiveTab('input');
+              }}
               isDark={theme === 'dark'}
             />
           )}
@@ -1851,6 +1855,8 @@ const App: React.FC = () => {
               onAddSkis={handleAddSkis}
               onOpenQrScan={(cb) => setQrScannerCallback(() => cb)}
               onShareSessionToCommunity={(sessionId) => setPublishModalSessionId(sessionId)}
+              presetSkiIds={testPreset}
+              knownPlaces={Array.from(new Set(sessions.map((s) => s.location)))}
             />
           )}
 

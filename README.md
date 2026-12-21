@@ -78,7 +78,7 @@ One row per test result: a session with eight pairs takes eight rows that share 
 | `GodGlid_Athletes` | `id`, `name`, `avatar_initials`, `team` |
 | `GodGlid_Testers` | `id`, `name`, `initials` |
 | `GodGlid_Skis` | `id`, `nickname`, `owner_id`, `brand`, `model`, `technique`, `construction`, `grind`, `structure`, `fa`, `hr`, `p1`, `p2`, `is_active`, `created_at`, `current_grind_since`, `grind_history_json` |
-| `GodGlid_Sessions` | `session_id`, `date`, `location`, `session_type`, `product_category`, `test_mode`, `protocol`, `tester_name`, `air_temp`, `snow_temp`, `humidity`, `snow_type`, `grain_shape`, `track_state`, `notes`, `result_id`, `rank`, `ski_id`, `product_name`, `bib`, `diff_cm`, `grind`, `structure`, `is_race_pair`, `feeling`, `kick_score`, `glide_score`, `is_blind_test`, `blind_code` |
+| `GodGlid_Sessions` | `session_id`, `date`, `location`, `session_type`, `product_category`, `test_mode`, `protocol`, `tester_name`, `air_temp`, `snow_temp`, `humidity`, `snow_type`, `grain_shape`, `track_state`, `notes`, `result_id`, `rank`, `ski_id`, `product_name`, `bib`, `diff_cm`, `grind`, `structure`, `is_race_pair`, `feeling`, `kick_score`, `glide_score`, `is_blind_test`, `blind_code`, `kick_base`, `kick_middle`, `kick_top` |
 
 GodGlid also writes `GodGlid_Oversikt`, a first tab with one line per active pair: glide tests, wins, average gap, grip score and last test date. It is rebuilt after every sync, so edits there are overwritten.
 

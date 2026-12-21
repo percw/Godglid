@@ -29,15 +29,15 @@ export const Card: React.FC<CardProps> = ({
       } ${className}`}
     >
       {(title || action) && (
-        <div className="px-5 py-4 border-b border-[#E2E8F0] dark:border-[#1E293B] flex items-center justify-between gap-4">
+        <div className="px-5 py-4 border-b border-[#E2E8F0] dark:border-[#1E293B] flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
           <div className="min-w-0">
             {title && (
-              <h3 className="text-sm font-bold text-[#0E1726] dark:text-[#F1F5F9] tracking-tight truncate">
+              <h3 className="text-sm font-bold text-[#0E1726] dark:text-[#F1F5F9] tracking-tight">
                 {title}
               </h3>
             )}
             {subtitle && (
-              <p className="text-xs text-[#475569] dark:text-[#94A3B8] mt-0.5 truncate">
+              <p className="text-xs text-[#475569] dark:text-[#94A3B8] mt-0.5">
                 {subtitle}
               </p>
             )}

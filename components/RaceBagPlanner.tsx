@@ -37,7 +37,7 @@ export const RaceBagPlanner: React.FC<RaceBagPlannerProps> = ({
   onSelectSki,
   onOpenQrScan,
 }) => {
-  const { lang, t } = useI18n();
+  const { lang, t, tx, term } = useI18n();
   const [activeBagId, setActiveBagId] = useState<string | null>(() => bags[0]?.id || null);
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [newName, setNewName] = useState('');
@@ -83,7 +83,7 @@ export const RaceBagPlanner: React.FC<RaceBagPlannerProps> = ({
       updated_at: new Date().toISOString(),
     };
     const next = [created, ...bags];
-    await onSaveBags(next, `Created race ski bag "${created.name}"`);
+    await onSaveBags(next, tx(`Laget skibagen ${created.name}`, `Created ski bag ${created.name}`));
     setActiveBagId(created.id);
     setNewName('');
     setShowCreateForm(false);
@@ -92,7 +92,7 @@ export const RaceBagPlanner: React.FC<RaceBagPlannerProps> = ({
   const handleDeleteBag = async (id: string) => {
     const target = bags.find((b) => b.id === id);
     const next = bags.filter((b) => b.id !== id);
-    await onSaveBags(next, `Deleted race ski bag "${target?.name || id}"`);
+    await onSaveBags(next, tx(`Slettet skibagen ${target?.name || id}`, `Deleted ski bag ${target?.name || id}`));
     if (activeBagId === id) setActiveBagId(next[0]?.id || null);
   };
 
@@ -111,7 +111,7 @@ export const RaceBagPlanner: React.FC<RaceBagPlannerProps> = ({
         ...bag,
         items: [...bag.items, { ski_id: skiId, prep_stage: 'packed' }],
       }),
-      `Packed ski #${skiId} into "${activeBag.name}"`
+      tx(`Pakket ski #${skiId} i ${activeBag.name}`, `Packed ski #${skiId} into "${activeBag.name}"`)
     );
   };
 
@@ -122,7 +122,7 @@ export const RaceBagPlanner: React.FC<RaceBagPlannerProps> = ({
         ...bag,
         items: bag.items.filter((i) => i.ski_id !== skiId),
       }),
-      `Removed ski #${skiId} from "${activeBag.name}"`
+      tx(`Tok ski #${skiId} ut av ${activeBag.name}`, `Removed ski #${skiId} from "${activeBag.name}"`)
     );
   };
 
@@ -138,7 +138,7 @@ export const RaceBagPlanner: React.FC<RaceBagPlannerProps> = ({
           return { ...item, prep_stage: nextStage };
         }),
       }),
-      `Updated wax prep stage for #${skiId} in "${activeBag.name}"`
+      tx(`Oppdaterte klargjøringen av #${skiId}`, `Updated the preparation of #${skiId}`)
     );
   };
 
@@ -152,7 +152,7 @@ export const RaceBagPlanner: React.FC<RaceBagPlannerProps> = ({
         ...bag,
         items: bag.items.map((item) => (item.ski_id === skiId ? { ...item, ...patch } : item)),
       }),
-      `Updated wax/structure prep note for #${skiId}`
+      tx(`Endret notatet for #${skiId}`, `Edited the note for #${skiId}`)
     );
   };
 
@@ -168,7 +168,7 @@ export const RaceBagPlanner: React.FC<RaceBagPlannerProps> = ({
       <div className="no-print flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <p className="text-xs font-mono uppercase tracking-[0.14em] text-[#059669] dark:text-[#10B981] font-semibold">
-            {lang === 'no' ? 'Smørebuss & Rennforberedelse' : 'Wax-Truck Prep & Travel Logistics'}
+            {lang === 'no' ? 'Pakk til renn' : 'Pack for a race'}
           </p>
           <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight mt-0.5">
             {t('bags.title')}
@@ -339,7 +339,7 @@ export const RaceBagPlanner: React.FC<RaceBagPlannerProps> = ({
                     type="button"
                     onClick={() => handleDeleteBag(activeBag.id)}
                     className="h-9 w-9 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] hover:border-red-500/40 text-[#94A3B8] hover:text-red-500 flex items-center justify-center cursor-pointer"
-                    title="Delete bag"
+                    title={tx('Slett bagen', 'Delete bag')}
                   >
                     <Trash2 size={14} />
                   </button>
@@ -397,7 +397,7 @@ export const RaceBagPlanner: React.FC<RaceBagPlannerProps> = ({
                             </span>
                             {ski && (
                               <span className="font-mono text-[11px] text-[#475569] dark:text-[#94A3B8]">
-                                {ski.grind || 'Base'} · {ski.technique} · {ski.construction}
+                                {ski.grind || tx('ukjent slip', 'unknown grind')} · {term(ski.technique)} · {term(ski.construction)}
                               </span>
                             )}
                             {ownerName && (
@@ -432,7 +432,7 @@ export const RaceBagPlanner: React.FC<RaceBagPlannerProps> = ({
                             type="button"
                             onClick={() => handleRemoveSki(item.ski_id)}
                             className="h-9 w-9 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] text-[#94A3B8] hover:text-red-500 flex items-center justify-center cursor-pointer"
-                            aria-label="Remove ski from bag"
+                            aria-label={tx('Ta skiene ut av bagen', 'Remove ski from bag')}
                           >
                             <Trash2 size={14} />
                           </button>
@@ -538,7 +538,7 @@ export const RaceBagPlanner: React.FC<RaceBagPlannerProps> = ({
                           #{s.id} {s.nickname ? `· ${s.nickname}` : ''}
                         </div>
                         <div className="text-[11px] text-[#475569] dark:text-[#94A3B8] truncate">
-                          {s.brand} · {s.grind || 'Base'} · {s.technique}
+                          {s.brand} · {s.grind || tx('ukjent slip', 'unknown grind')} · {term(s.technique)}
                         </div>
                       </div>
                       <Plus size={15} className="text-[#0066FF] dark:text-[#00D2FF] shrink-0" />
