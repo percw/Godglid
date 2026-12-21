@@ -1,4 +1,5 @@
 import type { Ski, TestSession } from '../../types';
+import { describeSki } from './describeSki';
 
 // --- 2027 WORLD CUP & CHAMPIONSHIP VENUE PRESETS ---
 export interface LocalText {
@@ -488,6 +489,8 @@ function evaluateCamberPhysics(
   return { bonus, factors };
 }
 
+const CONSTRUCTION_NAMES_NO: Record<string, string> = { Cold: 'Kald', Warm: 'Varm', Wet: 'Våt' };
+
 const PRODUCT_NAMES_NO: Record<string, string> = {
   Paraffin: 'Glider',
   Structure: 'Struktur',
@@ -655,7 +658,7 @@ export function run2027Prediction(
           id: r.ski.id,
           target: 'Ski' as const,
           title: r.ski.nickname || `#${r.ski.id}`,
-          subtitle: `${r.ski.brand} ${r.ski.model || ''} · ${r.ski.grind || 'Base'} · ${r.ski.construction}`.replace(/\s+/g, ' '),
+          subtitle: describeSki(r.ski, (value) => tx(CONSTRUCTION_NAMES_NO[value] || value, value)),
           ski: r.ski,
           compositeScore,
           bayesianZ: r.bayesianZ,

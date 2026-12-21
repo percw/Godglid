@@ -17,6 +17,7 @@ import { Athlete, Ski, TestSession } from '../types';
 import { computeFleetAuthority } from '../src/lib/analyticsEngine';
 import { useI18n } from '../src/lib/i18n';
 import { Card } from './Card';
+import { describeSki } from '../src/lib/describeSki';
 
 interface FleetViewProps {
   skis: Ski[];
@@ -199,7 +200,7 @@ export const FleetView: React.FC<FleetViewProps> = ({
       {/* Filter Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[240px]">
-          <div className="relative flex-1 max-w-xs">
+          <div className="relative w-full sm:w-auto sm:flex-1 sm:max-w-xs">
             <Search
               size={14}
               className="absolute left-3 top-1/2 -translate-y-1/2 text-[#94A3B8]"
@@ -294,7 +295,81 @@ export const FleetView: React.FC<FleetViewProps> = ({
         </Card>
       ) : viewMode === 'table' ? (
         <Card noPadding>
-          <div className="overflow-x-auto">
+          {/* Phone: one readable row per pair instead of a table that has to be scrolled sideways */}
+          <ul className="sm:hidden divide-y divide-[#E2E8F0] dark:divide-[#1E293B]">
+            {filteredSkis.map((ski) => {
+              const auth = authorityMap.get(ski.id);
+              const selected = compareIds.includes(ski.id);
+              const ownerName = athletes.find((a) => a.id === ski.owner_id)?.name;
+              return (
+                <li
+                  key={ski.id}
+                  className={`flex items-center gap-1 px-2 py-2 ${
+                    selected ? 'bg-[#0066FF]/5 dark:bg-[#00D2FF]/10' : ''
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => toggleCompare(ski.id)}
+                    className="shrink-0 w-10 h-10 flex items-center justify-center cursor-pointer"
+                    aria-pressed={selected}
+                    aria-label={tx(`Velg ski ${ski.id} for sammenligning`, `Select ski ${ski.id} to compare`)}
+                  >
+                    <span
+                      className={`w-5 h-5 rounded border flex items-center justify-center ${
+                        selected
+                          ? 'bg-[#0066FF] dark:bg-[#00D2FF] border-transparent text-white dark:text-[#0B0F17]'
+                          : 'border-[#CBD5E1] dark:border-[#334155]'
+                      }`}
+                    >
+                      {selected && <Check size={12} strokeWidth={3} />}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onSelectSki(ski.id)}
+                    className="flex-1 min-w-0 text-left cursor-pointer"
+                  >
+                    <span className="block font-bold truncate">
+                      {ski.nickname ? `${ski.nickname} (#${ski.id})` : `#${ski.id}`}
+                    </span>
+                    <span className="block text-xs text-[#475569] dark:text-[#94A3B8]">
+                      {term(ski.technique)} · {describeSki(ski, term)}
+                      {ownerName ? ` · ${ownerName}` : ''}
+                    </span>
+                    <span className="block text-xs text-[#475569] dark:text-[#94A3B8]">
+                      {auth
+                        ? tx(
+                            `${auth.wins} av ${auth.totalTests} seire · Elo ${auth.elo}`,
+                            `${auth.wins} of ${auth.totalTests} wins · Elo ${auth.elo}`
+                          )
+                        : tx('Ikke testet', 'Untested')}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsNewModal(false);
+                      setEditingSki({ ...ski });
+                    }}
+                    className="shrink-0 w-10 h-10 flex items-center justify-center text-[#475569] dark:text-[#94A3B8] cursor-pointer"
+                    aria-label={tx(`Endre ski ${ski.id}`, `Edit ski ${ski.id}`)}
+                  >
+                    <Edit2 size={15} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteId(ski.id)}
+                    className="shrink-0 w-10 h-10 flex items-center justify-center text-[#475569] dark:text-[#94A3B8] cursor-pointer"
+                    aria-label={tx(`Slett ski ${ski.id}`, `Delete ski ${ski.id}`)}
+                  >
+                    <Trash2 size={15} />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          <div className="hidden sm:block overflow-x-auto">
             <table className="w-full text-left border-collapse min-w-[760px]">
               <thead>
                 <tr className="border-b border-[#E2E8F0] dark:border-[#1E293B] bg-[#F7F9FC] dark:bg-[#161F30] text-[11px] font-mono uppercase tracking-wider text-[#475569] dark:text-[#94A3B8]">
@@ -344,12 +419,12 @@ export const FleetView: React.FC<FleetViewProps> = ({
                           {ski.nickname ? `${ski.nickname} (#${ski.id})` : `#${ski.id}`}
                         </div>
                         <div className="text-xs font-mono text-[#475569] dark:text-[#94A3B8]">
-                          {ski.brand} {ski.model} · {term(ski.technique)} · {term(ski.construction)}
+                          {term(ski.technique)} · {describeSki(ski, term)}
                           {ownerName ? ` · ${ownerName}` : ''}
                         </div>
                       </td>
                       <td className="py-3 px-4 font-mono text-xs font-bold">
-                        {ski.grind || tx('ukjent slip', 'unknown grind')}
+                        {ski.grind || '–'}
                       </td>
                       <td className="py-3 px-4 font-mono text-xs text-[#475569] dark:text-[#94A3B8] tabular-nums">
                         {ski.fa ?? '—'} / {ski.hr ? `${ski.hr.toFixed(1)}mm` : '—'} /{' '}
@@ -429,7 +504,7 @@ export const FleetView: React.FC<FleetViewProps> = ({
                       {ski.nickname ? `${ski.nickname} (#${ski.id})` : `#${ski.id}`}
                     </div>
                     <div className="text-xs font-mono text-[#475569] dark:text-[#94A3B8]">
-                      {ski.brand} · {ski.grind || tx('ukjent slip', 'unknown grind')} · {term(ski.construction)}
+                      {describeSki(ski, term)}
                     </div>
                   </div>
                   <button

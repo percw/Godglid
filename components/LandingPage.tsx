@@ -20,9 +20,9 @@ import { ThemeToggle } from './ThemeToggle';
 import { GoogleSignInButton } from './GoogleSignInButton';
 import { OpenSourceHub } from './OpenSourceHub';
 import { LanguageToggle, useI18n } from '../src/lib/i18n';
-import heroImage from '../src/assets/images/hero_nordic_stadium_1797877672538.jpg';
-import baseImage from '../src/assets/images/ski_base_grind_1797877673667.jpg';
-import benchImage from '../src/assets/images/wax_truck_bench_1797877674682.jpg';
+import heroImage from '../src/assets/images/hero_nordic_stadium.webp';
+import baseImage from '../src/assets/images/ski_base_grind.webp';
+import benchImage from '../src/assets/images/wax_truck_bench.webp';
 
 interface LandingPageProps {
   theme: 'light' | 'dark';
@@ -236,11 +236,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               </div>
 
               <div className="pt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs sm:text-sm font-mono text-[#94A3B8]">
-                <span>{lang === 'no' ? 'Google-ark = Privat backend' : 'Google Sheet = Private Backend'}</span>
+                <span>{lang === 'no' ? 'Dataene ligger i ditt eget Google-ark' : 'Your data lives in your own Google Sheet'}</span>
                 <span aria-hidden="true">·</span>
-                <span>{lang === 'no' ? 'Gi-for-å-få glidnettverk' : 'Give-to-Get Open Network'}</span>
+                <span>{lang === 'no' ? 'Del en test og se andres' : 'Share a test and see others'}</span>
                 <span aria-hidden="true">·</span>
-                <span>{lang === 'no' ? 'Valgfri AI: Gemini / ChatGPT / Claude' : 'Optional AI: Gemini / ChatGPT / Claude'}</span>
+                <span>{lang === 'no' ? 'Bruk din egen AI om du vil' : 'Use your own AI if you like'}</span>
                 <span aria-hidden="true">·</span>
                 <span>{tx('MIT-lisens', 'MIT License')}</span>
               </div>

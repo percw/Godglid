@@ -4,6 +4,7 @@ import jsQR from 'jsqr';
 import { X, Printer, Camera, QrCode, Upload, Search, CheckCircle2 } from 'lucide-react';
 import { Ski } from '../types';
 import { useI18n } from '../src/lib/i18n';
+import { describeSki } from '../src/lib/describeSki';
 
 export function encodeSkiQrPayload(skiId: string): string {
   return `GODGLID:SKI:${skiId}`;
@@ -122,10 +123,10 @@ export const QrStickerModal: React.FC<QrStickerModalProps> = ({ skis, teamName, 
                     <div className="text-xs font-bold truncate">{s.nickname}</div>
                   )}
                   <div className="text-[10px] font-mono text-slate-700 truncate">
-                    {s.brand} · {s.grind || tx('ukjent slip', 'unknown grind')}
+                    {describeSki(s, term)}
                   </div>
                   <div className="text-[9px] font-mono text-slate-500">
-                    {term(s.technique)} · {term(s.construction)}
+                    {term(s.technique)}
                     {s.fa ? ` · FA ${s.fa}` : ''}
                     {s.hr ? ` · HR ${s.hr}` : ''}
                   </div>

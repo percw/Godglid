@@ -30,6 +30,7 @@ import { Card } from './Card';
 import { BlindTestRunner } from './BlindTestRunner';
 import { SoloTestPanel } from './SoloTestPanel';
 import { AiBridgeModal } from './AiBridgeModal';
+import { describeSki } from '../src/lib/describeSki';
 
 interface SessionInputProps {
   skis: Ski[];
@@ -1072,7 +1073,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
                     <option value="">{tx('Velg par ...', 'Select pair...')}</option>
                     {skis.map((s) => (
                       <option key={s.id} value={s.id}>
-                        #{s.id} ({s.grind || 'Base'})
+                        #{s.id} {s.grind ? `(${s.grind})` : ''}
                       </option>
                     ))}
                   </select>
@@ -1291,7 +1292,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
                           {ski.nickname ? ski.nickname : `#${ski.id}`}
                         </div>
                         <div className="text-[11px] font-mono text-[#475569] dark:text-[#94A3B8] truncate">
-                          {ski.grind || tx('ukjent slip', 'unknown grind')} · {term(ski.construction)}
+                          {describeSki(ski, term)}
                         </div>
                       </button>
                     ))}
@@ -1365,7 +1366,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
                           <div className="text-[11px] font-mono text-[#475569] dark:text-[#94A3B8]">
                             {mode === 'product'
                               ? `${tx('Nr.', 'Bib')} ${r.bib || idx + 1}`
-                              : r.grind || 'Base'}
+                              : r.grind || ''}
                           </div>
                         </div>
                       </div>

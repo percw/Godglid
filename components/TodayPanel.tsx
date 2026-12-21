@@ -155,11 +155,14 @@ export const TodayPanel: React.FC<TodayPanelProps> = ({ skis, sessions, onSelect
     if (!rec.runnerUp) return '';
     const rival = name(rec.runnerUp.id);
     const lead = unit === 'cm' ? Math.round(rec.lead) : Math.round(rec.lead * 10) / 10;
-    if (lead <= 0) return tx(`Likt med ${rival}`, `Level with ${rival}`);
+    if (lead <= 0) return tx('Helt likt', 'Level');
     return unit === 'cm'
       ? tx(`Omtrent ${lead} cm foran ${rival}`, `About ${lead} cm ahead of ${rival}`)
       : tx(`${number(lead)} poeng bedre enn ${rival}`, `${number(lead)} points better than ${rival}`);
   };
+
+  const isTie = (rec: Recommendation, unit: 'cm' | 'points') =>
+    !!rec.runnerUp && Math.round(unit === 'cm' ? rec.lead : rec.lead * 10) === 0;
 
   const mainAnswer = (title: string, rec: Recommendation | null, unit: 'cm' | 'points', empty: string) => (
     <div className="min-w-0">
@@ -169,9 +172,13 @@ export const TodayPanel: React.FC<TodayPanelProps> = ({ skis, sessions, onSelect
           <button
             type="button"
             onClick={() => onSelectSki(rec.best.id)}
-            className="mt-1 max-w-full font-display text-5xl sm:text-6xl font-extrabold tracking-tight text-[#0066FF] dark:text-[#00D2FF] text-left truncate cursor-pointer"
+            className={`mt-1 max-w-full font-display font-extrabold tracking-tight text-[#0066FF] dark:text-[#00D2FF] text-left break-words cursor-pointer ${
+              isTie(rec, unit) ? 'text-3xl sm:text-4xl' : 'text-5xl sm:text-6xl'
+            }`}
           >
-            {skiName(rec.best.id)}
+            {isTie(rec, unit)
+              ? `${skiName(rec.best.id)} ${tx('eller', 'or')} ${skiName(rec.runnerUp!.id)}`
+              : skiName(rec.best.id)}
           </button>
           <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
             {certaintyBadge(rec.certainty)}
@@ -354,7 +361,7 @@ export const TodayPanel: React.FC<TodayPanelProps> = ({ skis, sessions, onSelect
                       />
                     </span>
                     <span className="text-right tabular-nums">
-                      {i === 0 ? tx('Best', 'Best') : `+${behind} cm`}
+                      {behind > 0 ? `+${behind} cm` : tx('Best', 'Best')}
                     </span>
                   </button>
                 </li>

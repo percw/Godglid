@@ -1,5 +1,5 @@
 // Lets the app open without signal. Google and Firestore requests are never cached here.
-const CACHE = 'godglid-shell-v1';
+const CACHE = 'godglid-shell-v2';
 const SHELL_URL = new URL('./', self.location).href;
 
 async function cacheShell() {
@@ -10,7 +10,9 @@ async function cacheShell() {
   const assets = [...html.matchAll(/(?:src|href)="(\.\/[^"]+)"/g)].map(
     (match) => new URL(match[1], SHELL_URL).href
   );
-  await cache.addAll(assets);
+  // Parts of the app that load on demand must also work without signal
+  const parts = await fetch(new URL('./app-files.json', SHELL_URL), { cache: 'no-cache' }).then((r) => r.json());
+  await cache.addAll([...new Set([...assets, ...parts.map((file) => new URL(file, SHELL_URL).href)])]);
   await cache.put(SHELL_URL, response);
 }
 
@@ -19,7 +21,12 @@ self.addEventListener('install', (event) => {
 });
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(self.clients.claim());
+  event.waitUntil(
+    caches
+      .keys()
+      .then((keys) => Promise.all(keys.filter((key) => key.startsWith('godglid-shell-') && key !== CACHE).map((key) => caches.delete(key))))
+      .then(() => self.clients.claim())
+  );
 });
 
 self.addEventListener('fetch', (event) => {

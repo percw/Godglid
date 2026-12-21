@@ -194,8 +194,7 @@ export const TestDetailView: React.FC<TestDetailViewProps> = ({
                           : `#${r.ski_id}`}
                       </td>
                       <td className="py-2.5 px-3 text-[#475569] dark:text-[#94A3B8]">
-                        {r.grind || ski?.grind || tx('ukjent slip', 'unknown grind')}
-                        {ski ? ` · ${term(ski.construction)}` : ''}
+                        {[r.grind || ski?.grind, ski && term(ski.construction)].filter(Boolean).join(' · ')}
                         {[r.kick_base, r.kick_middle, r.kick_top].some(Boolean) && (
                           <div className="mt-0.5">
                             {[r.kick_base, r.kick_middle, r.kick_top].filter(Boolean).join(' + ')}

@@ -272,7 +272,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
             {tx('Alle tester', 'All tests')}
           </h1>
           <p className="text-sm text-[#475569] dark:text-[#94A3B8] mt-0.5">
-            {sessions.length} {tx('tester. Dataene er dine, last dem ned når du vil.', 'tests. The data is yours, download it anytime.')}
+            {sessions.length} {sessions.length === 1 ? tx('test.', 'test.') : tx('tester.', 'tests.')} {tx('Dataene er dine, last dem ned når du vil.', 'The data is yours, download it anytime.')}
           </p>
         </div>
 
@@ -335,7 +335,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
 
       {/* Search & Filter */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="relative flex-1 max-w-sm">
+        <div className="relative w-full sm:w-auto sm:flex-1 sm:max-w-sm">
           <Search
             size={14}
             className="absolute left-3 top-1/2 -translate-y-1/2 text-[#94A3B8]"
@@ -374,7 +374,59 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
             {tx('Ingen tester passer søket.', 'No sessions match your search.')}
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <>
+          {/* Phone: one readable row per test. Sharing and deleting are at the right edge */}
+          <ul className="sm:hidden divide-y divide-[#E2E8F0] dark:divide-[#1E293B]">
+            {filtered.map((s) => {
+              const isProduct = s.session_type === 'Product';
+              const best = s.results.filter((r) => r.rank === 1);
+              const winners = (best.length ? best : s.results.slice(0, 1))
+                .map((r) => (isProduct ? r.product_name : r.ski_id ? `#${r.ski_id}` : ''))
+                .filter(Boolean)
+                .join(', ');
+              return (
+                <li key={s.id} className="flex items-center gap-1 pl-4 pr-2 py-3">
+                  <button
+                    type="button"
+                    onClick={() => onSelectSession(s.id)}
+                    className="flex-1 min-w-0 text-left cursor-pointer"
+                  >
+                    <span className="block font-bold truncate">{s.location}</span>
+                    <span className="block text-xs text-[#475569] dark:text-[#94A3B8]">
+                      {s.date} · {isProduct ? term(s.product_category || 'Wax') : term(s.protocol || 'Glide')}
+                      {s.air_temp !== null ? ` · ${s.air_temp} °C` : ''}
+                    </span>
+                    {winners && (
+                      <span className="block text-sm truncate">
+                        {tx('Best:', 'Best:')}{' '}
+                        <strong className="text-[#059669] dark:text-[#10B981]">{winners}</strong>{' '}
+                        {tx(`av ${s.results.length}`, `of ${s.results.length}`)}
+                      </span>
+                    )}
+                  </button>
+                  {onShareSessionToCommunity && (
+                    <button
+                      type="button"
+                      onClick={() => onShareSessionToCommunity(s.id)}
+                      className="shrink-0 w-10 h-10 flex items-center justify-center text-[#475569] dark:text-[#94A3B8] cursor-pointer"
+                      aria-label={tx('Del testen anonymt', 'Share anonymized test')}
+                    >
+                      <Share2 size={15} />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteId(s.id)}
+                    className="shrink-0 w-10 h-10 flex items-center justify-center text-[#475569] dark:text-[#94A3B8] cursor-pointer"
+                    aria-label={tx('Slett testen', 'Delete test')}
+                  >
+                    <Trash2 size={15} />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          <div className="hidden sm:block overflow-x-auto">
             <table className="w-full text-left border-collapse min-w-[680px]">
               <thead>
                 <tr className="border-b border-[#E2E8F0] dark:border-[#1E293B] bg-[#F7F9FC] dark:bg-[#161F30] text-[11px] font-mono uppercase tracking-wider text-[#475569] dark:text-[#94A3B8]">
@@ -463,6 +515,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
               </tbody>
             </table>
           </div>
+          </>
         )}
       </Card>
 

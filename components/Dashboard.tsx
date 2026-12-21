@@ -1,17 +1,4 @@
-import React, { useMemo, useState } from 'react';
-import {
-  ResponsiveContainer,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  Tooltip,
-  CartesianGrid,
-  Cell,
-  ScatterChart,
-  Scatter,
-  ZAxis,
-} from 'recharts';
+import React, { Suspense, lazy, useMemo, useState } from 'react';
 import {
   ArrowUpDown,
   ChevronRight,
@@ -29,6 +16,10 @@ import { Card } from './Card';
 import { TodayPanel } from './TodayPanel';
 import { computeFleetAuthority, computeKickRanking, isGlideSession } from '../src/lib/analyticsEngine';
 import { useI18n } from '../src/lib/i18n';
+import { describeSki } from '../src/lib/describeSki';
+
+// The chart library is large and only this tab needs it
+const ThermalCharts = lazy(() => import('./ThermalCharts'));
 
 interface DashboardProps {
   skis: Ski[];
@@ -252,15 +243,6 @@ export const Dashboard: React.FC<DashboardProps> = ({
   }, [sessions]);
 
   const leader = authority[0];
-  const gridStroke = isDark ? '#1E293B' : '#E2E8F0';
-  const tickFill = isDark ? '#94A3B8' : '#475569';
-  const tooltipStyle = {
-    backgroundColor: isDark ? '#111827' : '#FFFFFF',
-    borderColor: isDark ? '#334155' : '#E2E8F0',
-    borderRadius: '10px',
-    color: isDark ? '#F1F5F9' : '#0E1726',
-    fontSize: '12px',
-  };
 
   const tabs: { id: DashTab; label: string; icon: React.ElementType }[] = [
     { id: 'authority', label: tx('Glid', 'Glide'), icon: Trophy },
@@ -317,7 +299,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
           </div>
           <p className="mt-1.5 text-xs font-mono text-[#475569] dark:text-[#94A3B8] truncate">
             {leader
-              ? tx(`Elo ${leader.elo} · ${leader.ski.grind || 'ukjent slip'} · ${leader.wins} seire på ${leader.totalTests} tester`, `Elo ${leader.elo} · ${leader.ski.grind || 'unknown grind'} · ${leader.wins} wins in ${leader.totalTests} tests`)
+              ? tx(`${leader.wins} av ${leader.totalTests} seire`, `${leader.wins} of ${leader.totalTests} wins`)
               : tx('Logg en test for å rangere skiene', 'Log a test session to rank skis')}
           </p>
         </Card>
@@ -371,7 +353,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
             </span>
           </div>
           <p className="mt-1.5 text-xs font-mono text-[#475569] dark:text-[#94A3B8]">
-            {thermalStats.venueCount} {tx('steder', 'venues')}
+            {thermalStats.venueCount} {thermalStats.venueCount === 1 ? tx('sted', 'venue') : tx('steder', 'venues')}
           </p>
         </Card>
       </div>
@@ -542,7 +524,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                               {m.name}
                             </div>
                             <div className="text-xs text-[#475569] dark:text-[#94A3B8] font-mono">
-                              {m.ski.brand} · {m.ski.grind || tx('ukjent slip', 'unknown grind')} · {term(m.ski.construction)}
+                              {describeSki(m.ski, term)}
                             </div>
                           </td>
                           <td className="py-3 px-4 font-mono font-bold tabular-nums">
@@ -612,7 +594,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                           {s.location}
                         </div>
                         <div className="text-xs font-mono text-[#475569] dark:text-[#94A3B8] mt-0.5 tabular-nums">
-                          {s.date} · {s.air_temp !== null ? `${s.air_temp}°C` : 'N/A'} ·{' '}
+                          {s.date} · {s.air_temp !== null ? `${s.air_temp} °C` : tx('uten temperatur', 'no temperature')} ·{' '}
                           {s.session_type === 'Product'
                             ? term(s.product_category || 'Product')
                             : tx(`${s.results.length} par`, `${s.results.length} pairs`)}
@@ -636,103 +618,14 @@ export const Dashboard: React.FC<DashboardProps> = ({
       )}
 
       {activeSubTab === 'thermal' && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <Card
-            title={tx('Beste temperatur for hvert par', 'Best temperature for each pair')}
-            subtitle={tx('Større boble betyr flere tester. Høyere opp er bedre.', 'A larger bubble means more tests. Higher is better.')}
-          >
-            <div className="h-80 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <ScatterChart margin={{ top: 12, right: 16, bottom: 12, left: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} />
-                  <XAxis
-                    type="number"
-                    dataKey="idealTemp"
-                    name={tx('Beste temperatur', 'Best temperature')}
-                    unit="°C"
-                    tick={{ fill: tickFill, fontSize: 11 }}
-                    stroke={gridStroke}
-                  />
-                  <YAxis
-                    type="number"
-                    dataKey="elo"
-                    name="Elo"
-                    domain={['dataMin - 20', 'dataMax + 20']}
-                    tick={{ fill: tickFill, fontSize: 11 }}
-                    stroke={gridStroke}
-                  />
-                  <ZAxis type="number" dataKey="tests" range={[60, 260]} name={tx('Tester', 'Tests')} />
-                  <Tooltip
-                    contentStyle={tooltipStyle}
-                    cursor={{ strokeDasharray: '3 3' }}
-                    formatter={(value: any, name: any) => [value, name]}
-                    labelFormatter={(_, payload) => {
-                      const pt = payload?.[0]?.payload;
-                      return pt ? `${pt.name} (${pt.grind})` : '';
-                    }}
-                  />
-                  <Scatter
-                    data={sweetSpotScatter}
-                    fill={isDark ? '#00D2FF' : '#0066FF'}
-                    onClick={(node: any) => {
-                      if (node?.id) onSelectSki(node.id);
-                    }}
-                  />
-                </ScatterChart>
-              </ResponsiveContainer>
-            </div>
-          </Card>
-
-          <Card
-            title={tx('Tester og beste slip per temperatur', 'Tests and best grind by temperature')}
-            subtitle={tx('Antall tester i hvert intervall på 5 grader', 'Number of tests in each 5 degree interval')}
-          >
-            <div className="h-80 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={tempBuckets} margin={{ top: 12, right: 16, bottom: 12, left: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} vertical={false} />
-                  <XAxis
-                    dataKey="label"
-                    tick={{ fill: tickFill, fontSize: 11 }}
-                    stroke={gridStroke}
-                  />
-                  <YAxis
-                    allowDecimals={false}
-                    tick={{ fill: tickFill, fontSize: 11 }}
-                    stroke={gridStroke}
-                  />
-                  <Tooltip
-                    contentStyle={tooltipStyle}
-                    formatter={(val: any, _name: any, item: any) => [
-                      tx(`${val} tester (beste slip: ${item.payload.topGrind})`, `${val} tests (best grind: ${item.payload.topGrind})`),
-                      tx('Antall', 'Count'),
-                    ]}
-                  />
-                  <Bar dataKey="sessions" radius={[6, 6, 0, 0]}>
-                    {tempBuckets.map((entry, idx) => (
-                      <Cell
-                        key={entry.label}
-                        fill={
-                          idx <= 1
-                            ? isDark
-                              ? '#38BDF8'
-                              : '#0284C7'
-                            : idx === 2
-                            ? isDark
-                              ? '#00D2FF'
-                              : '#0066FF'
-                            : isDark
-                            ? '#10B981'
-                            : '#059669'
-                        }
-                      />
-                    ))}
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          </Card>
-        </div>
+        <Suspense fallback={<div className="h-80" />}>
+          <ThermalCharts
+            sweetSpots={sweetSpotScatter}
+            tempBuckets={tempBuckets}
+            onSelectSki={onSelectSki}
+            isDark={isDark}
+          />
+        </Suspense>
       )}
 
       {activeSubTab === 'venues' && (

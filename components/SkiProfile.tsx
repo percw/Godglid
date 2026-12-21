@@ -22,6 +22,7 @@ import { GrindHistoryEntry, Ski, TestSession } from '../types';
 import { computeFleetAuthority, isSessionInCurrentGrindEra } from '../src/lib/analyticsEngine';
 import { useI18n } from '../src/lib/i18n';
 import { CamberCurveSvg } from './CamberCurveSvg';
+import { describeSki } from '../src/lib/describeSki';
 
 interface SkiProfileProps {
   ski: Ski;
@@ -185,7 +186,7 @@ export const SkiProfile: React.FC<SkiProfileProps> = ({
               )}
             </div>
             <p className="text-xs font-mono text-[#475569] dark:text-[#94A3B8] mt-0.5">
-              {ski.brand} {ski.model} {tx('· Slip ', '· Grind ')}{ski.grind || tx('ukjent slip', 'unknown grind')} · {term(ski.construction)}
+              {describeSki(ski, term)}
             </p>
           </div>
 

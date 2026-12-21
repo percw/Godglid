@@ -21,6 +21,8 @@ import { Card } from './Card';
 import { OpenSourceHub } from './OpenSourceHub';
 
 interface TeamSettingsProps {
+  /** The user's own data, saved on this device only. */
+  isOwnLocalData?: boolean;
   backendMode: 'sheets' | 'firebase' | 'demo';
   sheetsMeta: {
     spreadsheetId: string;
@@ -51,6 +53,7 @@ interface TeamSettingsProps {
 }
 
 export const TeamSettings: React.FC<TeamSettingsProps> = ({
+  isOwnLocalData = false,
   backendMode,
   sheetsMeta,
   isRefreshingSheet,
@@ -136,6 +139,8 @@ export const TeamSettings: React.FC<TeamSettingsProps> = ({
               ? tx('Alt lagres i ditt eget Google-ark.', 'Everything is saved in your own Google Sheet.')
               : isFirebaseMode
               ? tx('Laget synkroniseres. Du kan når som helst bytte til ditt eget Google-ark.', 'Your team is synced. You can switch to your own Google Sheet anytime.')
+              : isOwnLocalData
+              ? tx('Alt lagres på denne enheten. Koble til et Google-ark for å dele med laget og ha en kopi.', 'Everything is saved on this device. Connect a Google Sheet to share with your team and keep a copy.')
               : tx('Du ser på demoen. Logg inn med Google for å bruke ditt eget ark.', 'You are viewing the demo. Sign in with Google to use your own sheet.')}
           </p>
         </div>
@@ -171,7 +176,10 @@ export const TeamSettings: React.FC<TeamSettingsProps> = ({
             onClick={onSignOutOrExit}
             className="h-9 px-3.5 rounded-lg border border-red-500/30 text-red-600 dark:text-red-400 hover:bg-red-500/10 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
           >
-            <LogOut size={14} /> {backendMode === 'demo' ? tx('Avslutt demo', 'Exit Demo') : tx('Logg ut', 'Sign Out')}
+            <LogOut size={14} /> {backendMode === 'demo'
+              ? isOwnLocalData
+                ? tx('Til startsiden', 'To the start page')
+                : tx('Avslutt demo', 'Exit Demo') : tx('Logg ut', 'Sign Out')}
           </button>
         </div>
       </div>

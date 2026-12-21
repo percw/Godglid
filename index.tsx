@@ -9,7 +9,9 @@ root.render(
   <React.StrictMode>
     <ErrorBoundary>
       <LanguageProvider>
-        <App />
+        <React.Suspense fallback={null}>
+          <App />
+        </React.Suspense>
       </LanguageProvider>
     </ErrorBoundary>
   </React.StrictMode>
