@@ -33,6 +33,10 @@ interface GoogleSheetsSetupProps {
   savedSpreadsheetId: string | null;
   savedSpreadsheetTitle: string | null;
   localWorkspace: WorkspaceData | null;
+  /** Set when the user opened a teammate's invite link. */
+  invitedSheetId: string | null;
+  setupError: string | null;
+  onRetryAutoSetup?: () => void;
   onLocalWorkspaceMoved: () => void;
   onReconnectGoogle: () => Promise<string | null>;
   onConnectedSheet: (info: { spreadsheetId: string; title: string }) => void;
@@ -48,6 +52,9 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
   savedSpreadsheetId,
   savedSpreadsheetTitle,
   localWorkspace,
+  invitedSheetId,
+  setupError,
+  onRetryAutoSetup,
   onLocalWorkspaceMoved,
   onReconnectGoogle,
   onConnectedSheet,
@@ -56,7 +63,9 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
   onSignOut,
   onCancel,
 }) => {
-  const [tab, setTab] = useState<'create' | 'connect'>(savedSpreadsheetId ? 'connect' : 'create');
+  const [tab, setTab] = useState<'create' | 'connect'>(
+    invitedSheetId || savedSpreadsheetId ? 'connect' : 'create'
+  );
 
   const { lang } = useI18n();
   const tx = (no: string, en: string) => (lang === 'no' ? no : en);
@@ -79,13 +88,13 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
   const [confirmCreateOpen, setConfirmCreateOpen] = useState(false);
 
   // Option B: Connect Existing Sheet
-  const [sheetUrlInput, setSheetUrlInput] = useState(savedSpreadsheetId || '');
+  const [sheetUrlInput, setSheetUrlInput] = useState(invitedSheetId || savedSpreadsheetId || '');
   const [inspected, setInspected] = useState<SheetConnectionInfo | null>(null);
   const [confirmInitOpen, setConfirmInitOpen] = useState(false);
 
   const [busy, setBusy] = useState(false);
   const [needsReauth, setNeedsReauth] = useState(!accessToken);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(setupError);
 
   const ensureToken = async (): Promise<string | null> => {
     if (accessToken) return accessToken;
@@ -289,7 +298,7 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
                   const tok = await onReconnectGoogle();
                   if (tok) {
                     setNeedsReauth(false);
-                    if (savedSpreadsheetId) {
+                    if (savedSpreadsheetId && !invitedSheetId) {
                       onConnectedSheet({
                         spreadsheetId: savedSpreadsheetId,
                         title: savedSpreadsheetTitle || 'GodGlid Google Sheet',
@@ -348,6 +357,35 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
             </div>
           )}
 
+          {onRetryAutoSetup && (
+            <button
+              type="button"
+              onClick={onRetryAutoSetup}
+              className="w-full h-11 px-4 rounded-xl bg-[#059669] hover:bg-[#047857] text-white text-sm font-bold cursor-pointer"
+            >
+              {tx('Prøv automatisk oppsett igjen', 'Try automatic setup again')}
+            </button>
+          )}
+
+          {invitedSheetId && !inspected && (
+            <div className="space-y-3">
+              <p className="text-sm">
+                {tx(
+                  'Du er invitert til et felles Google-ark. Velg arket i vinduet fra Google for å bli med.',
+                  'You are invited to a shared Google Sheet. Choose it in the Google window to join.'
+                )}
+              </p>
+              <button
+                type="button"
+                disabled={busy || needsReauth}
+                onClick={() => handlePick(invitedSheetId)}
+                className="w-full h-11 px-4 rounded-xl bg-[#059669] hover:bg-[#047857] text-white text-sm font-bold cursor-pointer disabled:opacity-50"
+              >
+                {tx('Bli med i arket', 'Join the sheet')}
+              </button>
+            </div>
+          )}
+
           {tab === 'create' ? (
             <div className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -402,7 +440,7 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
                 />
                 <div className="space-y-0.5">
                   <div className="text-xs font-bold">
-                    {tx('Fyll arket med eksempeltester', 'Optionally pre-populate with World Cup sample tests')}
+                    {tx('Fyll arket med oppdiktede eksempeltester', 'Fill the sheet with made-up sample tests')}
                   </div>
                   <p className="text-[11px] text-[#475569] dark:text-[#94A3B8]">
                     {tx('La stå tomt hvis du vil starte med et blankt ark.', 'Leave unchecked for a clean empty Google Sheet ready for your own ski park.')}
@@ -575,7 +613,7 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
                 <p className="text-xs text-[#475569] dark:text-[#94A3B8] leading-relaxed">
                   This will create a new spreadsheet titled{' '}
                   <strong>"GodGlid — {teamName.trim() || 'Nordic Ski Team'}"</strong> with 5 tabs (Config, Athletes, Testers, Skis, Sessions)
-                  {includeLocalData ? ' and copy in the data from this device.' : includeSampleData ? ' and seed World Cup sample records.' : ' with empty headers ready for your team.'}
+                  {includeLocalData ? ' and copy in the data from this device.' : includeSampleData ? ' and add made-up sample tests.' : ' with empty headers ready for your team.'}
                 </p>
               </div>
             </div>

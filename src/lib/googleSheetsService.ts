@@ -1,6 +1,7 @@
 import type { Athlete, Ski, TeamProfile, Tester, TestResult, TestSession } from '../../types';
 import { DEFAULT_WAX_INVENTORY } from '../../db';
-import { mergeWorkspace, type WorkspaceData } from './workspaceMerge';
+import { buildOverviewRequests, buildTabFormatRequests, OVERVIEW_TAB } from './sheetLayout';
+import { isSame, mergeWorkspace, type WorkspaceData } from './workspaceMerge';
 
 export const SHEET_TABS = {
   CONFIG: 'GodGlid_Config',
@@ -72,6 +73,26 @@ const SESSION_HEADERS = [
   'blind_code',
 ];
 
+const TAB_HEADERS: Record<string, string[]> = {
+  [SHEET_TABS.CONFIG]: CONFIG_HEADERS,
+  [SHEET_TABS.ATHLETES]: ATHLETE_HEADERS,
+  [SHEET_TABS.TESTERS]: TESTER_HEADERS,
+  [SHEET_TABS.SKIS]: SKI_HEADERS,
+  [SHEET_TABS.SESSIONS]: SESSION_HEADERS,
+};
+
+// Google's default is 26 columns, which is too few for the sessions tab
+const newTabProperties = (title: string) => ({
+  title,
+  gridProperties: { frozenRowCount: 1, rowCount: 1000, columnCount: TAB_HEADERS[title].length },
+});
+
+const lastColumn = (tab: string) => {
+  const index = TAB_HEADERS[tab].length - 1;
+  const letter = String.fromCharCode(65 + (index % 26));
+  return index < 26 ? letter : `A${letter}`;
+};
+
 const SHEETS_API_BASE = 'https://sheets.googleapis.com/v4/spreadsheets';
 
 export class SheetsAuthError extends Error {
@@ -116,7 +137,7 @@ export function getSpreadsheetUrl(spreadsheetId: string): string {
   return `https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit`;
 }
 
-async function sheetsFetch<T>(
+export async function sheetsFetch<T>(
   url: string,
   accessToken: string,
   init: RequestInit = {}
@@ -287,6 +308,12 @@ function parseNullableNumber(val: unknown): number | null {
   return n === undefined ? null : n;
 }
 
+// Two people can add the same pair at the same moment; the first row counts
+function uniqueById<T extends { id: string }>(records: T[]): T[] {
+  const seen = new Set<string>();
+  return records.filter((r) => !seen.has(r.id) && seen.add(r.id));
+}
+
 function cellText(val: unknown): string {
   return val === undefined || val === null ? '' : String(val).trim();
 }
@@ -330,7 +357,7 @@ export async function createGodGlidSpreadsheet(
     body: JSON.stringify({
       properties: { title },
       sheets: ALL_GODGLID_TABS.map((tabTitle) => ({
-        properties: { title: tabTitle, gridProperties: { frozenRowCount: 1 } },
+        properties: newTabProperties(tabTitle),
       })),
     }),
   });
@@ -351,6 +378,8 @@ export async function createGodGlidSpreadsheet(
     skis: params.skis,
     sessions: params.sessions,
   });
+  await formatTabs(accessToken, spreadsheetId, ALL_GODGLID_TABS);
+  await writeOverview(accessToken, spreadsheetId, params.skis, params.sessions);
 
   return {
     spreadsheetId,
@@ -380,7 +409,7 @@ export async function initializeGodGlidTabs(
       body: JSON.stringify({
         requests: missingTabs.map((title) => ({
           addSheet: {
-            properties: { title, gridProperties: { frozenRowCount: 1 } },
+            properties: newTabProperties(title),
           },
         })),
       }),
@@ -421,6 +450,7 @@ export async function initializeGodGlidTabs(
       }
     );
   }
+  await formatTabs(accessToken, spreadsheetId, missingTabs);
 }
 
 // --- READ FULL WORKSPACE ---
@@ -436,7 +466,7 @@ export async function loadWorkspaceFromSheet(
   }
 
   const rangeParams = ALL_GODGLID_TABS.map(
-    (t) => `ranges=${encodeURIComponent(`'${t}'!A:AD`)}`
+    (t) => `ranges=${encodeURIComponent(`'${t}'!A:${lastColumn(t)}`)}`
   ).join('&');
 
   const batch = await sheetsFetch<{
@@ -626,12 +656,62 @@ export async function loadWorkspaceFromSheet(
     title: info.title,
     url: info.url,
     teamProfile,
-    athletes,
-    testers,
-    skis,
+    athletes: uniqueById(athletes),
+    testers: uniqueById(testers),
+    skis: uniqueById(skis),
     sessions,
   };
 }
+
+// --- LAYOUT & OVERVIEW ---
+async function fetchSheetIds(accessToken: string, spreadsheetId: string): Promise<Map<string, number>> {
+  const meta = await sheetsFetch<{
+    sheets?: Array<{ properties?: { sheetId?: number; title?: string } }>;
+  }>(
+    `${SHEETS_API_BASE}/${encodeURIComponent(spreadsheetId)}?fields=sheets.properties(sheetId,title)`,
+    accessToken
+  );
+  return new Map(
+    (meta.sheets || []).map((s) => [s.properties?.title || '', s.properties?.sheetId ?? 0])
+  );
+}
+
+async function applyLayout(
+  accessToken: string,
+  spreadsheetId: string,
+  build: (sheetIds: Map<string, number>) => unknown[]
+): Promise<void> {
+  try {
+    const requests = build(await fetchSheetIds(accessToken, spreadsheetId));
+    if (requests.length === 0) return;
+    await sheetsFetch(
+      `${SHEETS_API_BASE}/${encodeURIComponent(spreadsheetId)}:batchUpdate`,
+      accessToken,
+      { method: 'POST', body: JSON.stringify({ requests }) }
+    );
+  } catch (err) {
+    // The test data is already stored; looks and the overview must never make a save fail
+    console.warn('Could not update the sheet layout:', err);
+  }
+}
+
+const formatTabs = (accessToken: string, spreadsheetId: string, tabs: string[]) =>
+  applyLayout(accessToken, spreadsheetId, (sheetIds) =>
+    tabs.flatMap((tab) => {
+      const sheetId = sheetIds.get(tab);
+      return sheetId === undefined ? [] : buildTabFormatRequests(sheetId, TAB_HEADERS[tab]);
+    })
+  );
+
+const writeOverview = (accessToken: string, spreadsheetId: string, skis: Ski[], sessions: TestSession[]) =>
+  applyLayout(accessToken, spreadsheetId, (sheetIds) =>
+    buildOverviewRequests(
+      sheetIds.get(OVERVIEW_TAB),
+      Math.max(0, ...sheetIds.values()) + 1,
+      skis,
+      sessions
+    )
+  );
 
 // --- TAB WRITE HELPERS ---
 type CellRow = (string | number | boolean)[];
@@ -668,10 +748,10 @@ export async function syncSelectedTabsToSheet(
     ),
     sheetsFetch<{
       sheets?: Array<{
-        properties?: { sheetId?: number; title?: string; gridProperties?: { rowCount?: number } };
+        properties?: { sheetId?: number; title?: string; gridProperties?: { rowCount?: number; columnCount?: number } };
       }>;
     }>(
-      `${spreadsheetUrl}?fields=sheets.properties(sheetId,title,gridProperties.rowCount)`,
+      `${spreadsheetUrl}?fields=sheets.properties(sheetId,title,gridProperties(rowCount,columnCount))`,
       accessToken
     ),
   ]);
@@ -695,6 +775,16 @@ export async function syncSelectedTabsToSheet(
         },
       });
     }
+    const gridColumns = props?.gridProperties?.columnCount;
+    if (props?.sheetId !== undefined && gridColumns !== undefined && width > gridColumns) {
+      growRequests.push({
+        appendDimension: {
+          sheetId: props.sheetId,
+          dimension: 'COLUMNS',
+          length: width - gridColumns,
+        },
+      });
+    }
     return { range: `'${tabName}'!A1`, values: [...rows, ...blankRows] };
   });
 
@@ -711,7 +801,35 @@ export async function syncSelectedTabsToSheet(
   });
 }
 
-/** Reads the sheet, applies this device's changes on top of teammates' rows, then writes. */
+/** The added records when nothing else changed, or null when existing rows must be rewritten. */
+function onlyAdditions<T extends { id: string }>(remote: T[], merged: T[]): T[] | null {
+  const mergedById = new Map(merged.map((r) => [r.id, r]));
+  const unchanged = remote.every((r) => mergedById.has(r.id) && isSame(r, mergedById.get(r.id)));
+  if (!unchanged) return null;
+  const remoteIds = new Set(remote.map((r) => r.id));
+  return merged.filter((r) => !remoteIds.has(r.id));
+}
+
+async function appendRows(
+  accessToken: string,
+  spreadsheetId: string,
+  tabName: string,
+  rows: CellRow[]
+): Promise<void> {
+  if (rows.length === 0) return;
+  await sheetsFetch(
+    `${SHEETS_API_BASE}/${encodeURIComponent(spreadsheetId)}/values/${encodeURIComponent(
+      `'${tabName}'!A1`
+    )}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`,
+    accessToken,
+    { method: 'POST', body: JSON.stringify({ values: rows }) }
+  );
+}
+
+/**
+ * Reads the sheet, applies this device's changes on top of teammates' rows, then writes.
+ * New records are appended, so two people saving tests at the same moment cannot erase each other.
+ */
 export async function mergeAndSyncToSheet(
   accessToken: string,
   spreadsheetId: string,
@@ -721,16 +839,46 @@ export async function mergeAndSyncToSheet(
 ): Promise<{ merged: WorkspaceData; conflicts: string[]; title: string }> {
   const remote = await loadWorkspaceFromSheet(accessToken, spreadsheetId);
   const { merged, conflicts } = mergeWorkspace(base, local, remote);
-  await syncSelectedTabsToSheet(accessToken, spreadsheetId, tabs, {
+  const additions = {
+    ATHLETES: onlyAdditions(remote.athletes, merged.athletes),
+    TESTERS: onlyAdditions(remote.testers, merged.testers),
+    SKIS: onlyAdditions(remote.skis, merged.skis),
+    SESSIONS: onlyAdditions(remote.sessions, merged.sessions),
+  };
+  const rewrite = new Set(
+    Array.from(tabs).filter((tab) =>
+      tab === 'CONFIG' ? !isSame(remote.teamProfile, merged.teamProfile) : additions[tab] === null
+    )
+  );
+  await syncSelectedTabsToSheet(accessToken, spreadsheetId, rewrite, {
     team: merged.teamProfile,
     athletes: merged.athletes,
     testers: merged.testers,
     skis: merged.skis,
     sessions: merged.sessions,
   });
+
+  // Each serializer puts the header first; appended rows go without it
+  const append = (tabName: string, rows: CellRow[]) =>
+    appendRows(accessToken, spreadsheetId, tabName, rows.slice(1));
+  if (tabs.has('ATHLETES') && additions.ATHLETES) {
+    await append(SHEET_TABS.ATHLETES, serializeAthletes(additions.ATHLETES));
+  }
+  if (tabs.has('TESTERS') && additions.TESTERS) {
+    await append(SHEET_TABS.TESTERS, serializeTesters(additions.TESTERS));
+  }
+  if (tabs.has('SKIS') && additions.SKIS) {
+    await append(SHEET_TABS.SKIS, serializeSkis(additions.SKIS));
+  }
+  if (tabs.has('SESSIONS') && additions.SESSIONS) {
+    await append(SHEET_TABS.SESSIONS, serializeSessions(additions.SESSIONS));
+  }
+
   // Re-read so this device holds exactly what the sheet stores; the next merge compares against it
   const stored = await loadWorkspaceFromSheet(accessToken, spreadsheetId).catch(() => null);
-  return { merged: stored || merged, conflicts, title: remote.title };
+  const result = stored || merged;
+  await writeOverview(accessToken, spreadsheetId, result.skis, result.sessions);
+  return { merged: result, conflicts, title: remote.title };
 }
 
 export async function syncFullWorkspaceToSheet(

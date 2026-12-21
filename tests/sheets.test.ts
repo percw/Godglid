@@ -7,6 +7,7 @@ import {
   SHEET_TABS,
   syncFullWorkspaceToSheet,
 } from '../src/lib/googleSheetsService';
+import { buildOverviewRows, OVERVIEW_TAB } from '../src/lib/sheetLayout';
 import type { WorkspaceData } from '../src/lib/workspaceMerge';
 import type { TestSession } from '../types';
 
@@ -14,6 +15,9 @@ import type { TestSession } from '../types';
 class FakeSheets {
   tabs = new Map<string, unknown[][]>(Object.values(SHEET_TABS).map((t) => [t, []]));
   gridRows = new Map<string, number>(Object.values(SHEET_TABS).map((t) => [t, 1000]));
+  gridColumns = new Map<string, number>(Object.values(SHEET_TABS).map((t) => [t, 26]));
+  layoutRequests: Record<string, any>[] = [];
+  failLayout = false;
   failWrites = false;
 
   fetch = async (input: string | URL | Request, init: RequestInit = {}): Promise<Response> => {
@@ -34,11 +38,19 @@ class FakeSheets {
         }),
       });
     }
+    if (url.pathname.endsWith(':append')) {
+      if (this.failWrites) return json({ error: { message: 'Quota exceeded' } }, 429);
+      const tab = tabOf(decodeURIComponent(url.pathname.split('/values/')[1]));
+      const rows = this.tabs.get(tab)!;
+      while (rows.length > 0 && rows[rows.length - 1].every((c) => c === '')) rows.pop();
+      this.tabs.set(tab, [...rows, ...body.values]);
+      return json({});
+    }
     if (url.pathname.endsWith('/values:batchUpdate')) {
       if (this.failWrites) return json({ error: { message: 'Quota exceeded' } }, 429);
       for (const { range, values } of body.data as { range: string; values: unknown[][] }[]) {
         const tab = tabOf(range);
-        if (values.length > this.gridRows.get(tab)!) {
+        if (values.length > this.gridRows.get(tab)! || values[0].length > this.gridColumns.get(tab)!) {
           return json({ error: { message: 'exceeds grid limits' } }, 400);
         }
         const existing = this.tabs.get(tab)!;
@@ -47,9 +59,13 @@ class FakeSheets {
       return json({});
     }
     if (url.pathname.endsWith(':batchUpdate')) {
+      if (this.failLayout && !body.requests[0].appendDimension) return json({ error: {} }, 500);
+      this.layoutRequests.push(...body.requests);
       for (const { appendDimension } of body.requests) {
+        if (!appendDimension) continue;
         const tab = Object.values(SHEET_TABS)[appendDimension.sheetId];
-        this.gridRows.set(tab, this.gridRows.get(tab)! + appendDimension.length);
+        const grid = appendDimension.dimension === 'ROWS' ? this.gridRows : this.gridColumns;
+        grid.set(tab, grid.get(tab)! + appendDimension.length);
       }
       return json({});
     }
@@ -57,7 +73,7 @@ class FakeSheets {
       spreadsheetId: 'sheet',
       properties: { title: 'Test' },
       sheets: Object.values(SHEET_TABS).map((title, sheetId) => ({
-        properties: { sheetId, title, gridProperties: { rowCount: this.gridRows.get(title) } },
+        properties: { sheetId, title, gridProperties: { rowCount: this.gridRows.get(title), columnCount: this.gridColumns.get(title) } },
       })),
     });
   };
@@ -124,6 +140,22 @@ test('two technicians syncing from the same starting point both keep their tests
   assert.deepEqual(await storedIds(), ['from-a', 'from-b', 'start']);
 });
 
+test('tests saved at the same moment by two people are both kept', async () => {
+  const base = await seed([session('start')]);
+  await Promise.all([
+    pushSessions(base, [session('from-a'), ...base.sessions]),
+    pushSessions(base, [session('from-b'), ...base.sessions]),
+  ]);
+  assert.deepEqual(await storedIds(), ['from-a', 'from-b', 'start']);
+});
+
+test('the same pair added twice is read as one', async () => {
+  await seed([]);
+  const rows = sheets.tabs.get(SHEET_TABS.SKIS)!;
+  rows.push([...rows[1]]);
+  assert.equal((await loadWorkspaceFromSheet('token', 'sheet')).skis.length, INITIAL_SKIS.length);
+});
+
 test('deletes are synced, and do not bring back or remove teammates rows', async () => {
   const base = await seed([session('keep'), session('delete-me')]);
   await pushSessions(base, [session('new'), ...base.sessions]);
@@ -166,4 +198,34 @@ test('more than 5000 result rows are stored and read back', async () => {
   const loaded = await seed(many);
   assert.equal(loaded.sessions.length, 600);
   assert.equal(loaded.sessions.every((s) => s.results.length === 10), true);
+});
+
+test('the overview lists every active pair and is replaced after a sync', async () => {
+  const base = await seed([session('s1')]);
+  await pushSessions(base, [session('s1'), session('s2')]);
+  const [add] = sheets.layoutRequests.filter((r) => r.addSheet);
+  const { updateCells } = sheets.layoutRequests.filter((r) => r.updateCells).at(-1)!;
+  assert.equal(add.addSheet.properties.title, OVERVIEW_TAB);
+  assert.equal(updateCells.rows.length, INITIAL_SKIS.length + 2);
+});
+
+test('an overview that cannot be written does not fail the save', async () => {
+  const base = await seed([session('s1')]);
+  sheets.failLayout = true;
+  await pushSessions(base, [session('s1'), session('s2')]);
+  assert.deepEqual(await storedIds(), ['s1', 's2']);
+});
+
+test('overview numbers match the tests', () => {
+  const [ski] = INITIAL_SKIS;
+  const glide = { ...session('g'), date: '2026-02-01', protocol: 'Glide' as const };
+  glide.results = [
+    { id: '1', ski_id: ski.id, rank: 1, diff_cm: 0 },
+    { id: '2', ski_id: INITIAL_SKIS[1].id, rank: 2, diff_cm: 25 },
+  ];
+  const [first, second, untested] = buildOverviewRows(INITIAL_SKIS, [glide]);
+  assert.deepEqual(first.slice(5, 10), [1, 1, 1, 1, 0]);
+  assert.deepEqual(second.slice(5, 10), [1, 0, 0, 1, 25]);
+  assert.deepEqual(untested.slice(5, 14), [0, 0, null, 0, null, null, 0, null, '']);
+  assert.equal(first[13], '2026-02-01');
 });

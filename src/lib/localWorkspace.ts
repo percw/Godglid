@@ -4,8 +4,9 @@ import type { WorkspaceData } from './workspaceMerge';
 
 const LOCAL_WORKSPACE_KEY = 'godglid_local_workspace_v1';
 
-export function createLocalWorkspace(lang: Language): WorkspaceData {
-  const me = lang === 'no' ? 'Meg' : 'Me';
+export function createLocalWorkspace(lang: Language, name?: string | null): WorkspaceData {
+  const firstName = name?.trim().split(/\s+/)[0];
+  const me = firstName || (lang === 'no' ? 'Meg' : 'Me');
   const teamName = lang === 'no' ? 'Min skipark' : 'My ski park';
   return {
     teamProfile: {

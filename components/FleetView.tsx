@@ -509,7 +509,7 @@ export const FleetView: React.FC<FleetViewProps> = ({
                     disabled={!isNewModal}
                     value={editingSki.id}
                     onChange={(e) => setEditingSki({ ...editingSki, id: e.target.value })}
-                    placeholder="e.g. 12"
+                    placeholder="f.eks. 12"
                     className="w-full h-9 px-3 rounded-lg bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B] font-mono disabled:opacity-60"
                   />
                 </div>
@@ -604,7 +604,7 @@ export const FleetView: React.FC<FleetViewProps> = ({
                     type="text"
                     value={editingSki.grind}
                     onChange={(e) => setEditingSki({ ...editingSki, grind: e.target.value })}
-                    placeholder="e.g. fine linear"
+                    placeholder="f.eks. fin lineær"
                     className="w-full h-9 px-3 rounded-lg bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B] font-mono"
                   />
                 </div>

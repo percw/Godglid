@@ -52,7 +52,7 @@ For GitHub Pages, set **Settings > Pages > Source** to *GitHub Actions* and run 
 
 Google access uses the `drive.file` scope, so GodGlid only sees sheets it created or the user picked. In the Google Cloud project behind your Firebase app:
 
-- Enable the **Google Sheets API** and the **Google Picker API**.
+- Enable the **Google Sheets API**, the **Google Drive API** (finds the user's existing sheet) and the **Google Picker API**.
 - If the API key in `firebase-applet-config.json` is restricted, allow the Picker API and add your domain and `https://docs.google.com/*` as websites. Keep the APIs that Firebase needs.
 - Add `https://www.googleapis.com/auth/drive.file` under the consent screen's data access, and set the app to **In production**.
 
@@ -80,10 +80,14 @@ One row per test result: a session with eight pairs takes eight rows that share 
 | `GodGlid_Skis` | `id`, `nickname`, `owner_id`, `brand`, `model`, `technique`, `construction`, `grind`, `structure`, `fa`, `hr`, `p1`, `p2`, `is_active`, `created_at`, `current_grind_since`, `grind_history_json` |
 | `GodGlid_Sessions` | `session_id`, `date`, `location`, `session_type`, `product_category`, `test_mode`, `protocol`, `tester_name`, `air_temp`, `snow_temp`, `humidity`, `snow_type`, `grain_shape`, `track_state`, `notes`, `result_id`, `rank`, `ski_id`, `product_name`, `bib`, `diff_cm`, `grind`, `structure`, `is_race_pair`, `feeling`, `kick_score`, `glide_score`, `is_blind_test`, `blind_code` |
 
+GodGlid also writes `GodGlid_Oversikt`, a first tab with one line per active pair: glide tests, wins, average gap, grip score and last test date. It is rebuilt after every sync, so edits there are overwritten.
+
+Columns are found by position. Keep the header row and the column order in the other tabs; rows can be sorted and values edited freely.
+
 Sync compares three versions: the sheet as it was last read, this device, and the sheet now. Only your own changes are written on top of teammates' rows. If both sides changed the same record, yours is kept and the app names the record.
 
 ---
 
 ## Contributing
 
-Pull requests, Norwegian/international translations, stone-grind presets, and statistical model improvements are warmly welcome under the **MIT License**.
+Pull requests, Norwegian/international translations, and statistical model improvements are warmly welcome under the **MIT License**.

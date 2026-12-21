@@ -1,3 +1,4 @@
+import { DEFAULT_WAX_INVENTORY } from '../../db';
 import {
   collection,
   doc,
@@ -15,20 +16,6 @@ import {
 import type { User } from 'firebase/auth';
 import { db, handleFirestoreError, OperationType } from './firebase';
 import type { Athlete, Ski, TeamMember, TeamProfile, Tester, TestSession } from '../../types';
-
-export const DEFAULT_WAX_INVENTORY = [
-  'Swix TS6 Blue',
-  'Swix TS7 Violet',
-  'Swix TS8 Red',
-  'Swix TSP5 Turquoise',
-  'Swix VG35 Base',
-  'Swix V40 Blue Extra',
-  'Swix VP45',
-  'Rode Violet Multigrade',
-  'Rode RXL Liquid',
-  'Guru Extreme 39',
-  'Toko Jet Liquid Cold',
-];
 
 export const sanitizeDocId = (raw: string): string => {
   const cleaned = raw.trim().replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 120);

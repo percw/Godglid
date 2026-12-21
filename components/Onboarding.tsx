@@ -32,7 +32,7 @@ export const Onboarding: React.FC<OnboardingProps> = ({
   const [mode, setMode] = useState<'create' | 'join'>('create');
   const [teamName, setTeamName] = useState('');
   const [season, setSeason] = useState('2026/2027');
-  const [loadWorldCupSample, setLoadWorldCupSample] = useState(true);
+  const [loadSample, setLoadSample] = useState(true);
   const [athleteInput, setAthleteInput] = useState('');
   const [athletes, setAthletes] = useState<Athlete[]>([
     { id: 'ath_demo', name: 'Demo Skier', avatar_initials: 'DS', team: 'Demo Team' },
@@ -85,10 +85,10 @@ export const Onboarding: React.FC<OnboardingProps> = ({
             ];
 
       const primaryOwnerId = roster[0].id;
-      const seedSkis = loadWorldCupSample
+      const seedSkis = loadSample
         ? INITIAL_SKIS.map((s) => ({ ...s, owner_id: primaryOwnerId }))
         : [];
-      const seedSessions = loadWorldCupSample ? INITIAL_SESSIONS : [];
+      const seedSessions = loadSample ? INITIAL_SESSIONS : [];
 
       const { teamId } = await createTeamWorkspace({
         user,
@@ -277,21 +277,21 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                 </div>
               </div>
 
-              {/* Pre-load World Cup Sample Toggle */}
+              {/* Sample data toggle */}
               <label className="flex items-start gap-3 p-3.5 rounded-xl bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B] cursor-pointer">
                 <input
                   type="checkbox"
-                  checked={loadWorldCupSample}
-                  onChange={(e) => setLoadWorldCupSample(e.target.checked)}
+                  checked={loadSample}
+                  onChange={(e) => setLoadSample(e.target.checked)}
                   className="mt-1 h-4 w-4 accent-[#0066FF]"
                 />
                 <div className="space-y-0.5">
                   <div className="text-sm font-semibold flex items-center gap-1.5">
                     <Database size={14} className="text-[#0066FF] dark:text-[#00D2FF]" />
-                    Pre-load sample data
+                    Start with sample data
                   </div>
                   <p className="text-xs text-[#475569] dark:text-[#94A3B8]">
-                    Includes {INITIAL_SKIS.length} test skis and {INITIAL_SESSIONS.length} made-up tests so Race Lab works immediately. Uncheck to start blank.
+                    Includes {INITIAL_SKIS.length} test skis and {INITIAL_SESSIONS.length} made-up tests so you can explore the app. Uncheck to start blank.
                   </p>
                 </div>
               </label>

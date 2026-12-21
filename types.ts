@@ -66,7 +66,7 @@ export interface Ski {
   construction: 'Cold' | 'Warm' | 'Universal' | 'Wet' | 'Unknown';
 
   // Base properties
-  grind: string; // Stone grind (shop code or description)
+  grind: string; // Stone grind (the shop's own code or a description)
   structure: string; // Default hand structure (e.g. Linear 1mm)
   current_grind_since?: string; // ISO YYYY-MM-DD — tests before this date belong to pre-grind era
   grind_history?: GrindHistoryEntry[];

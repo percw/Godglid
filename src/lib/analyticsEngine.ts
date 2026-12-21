@@ -15,7 +15,6 @@ export interface VenuePreset {
   defaultGrain: 'New' | 'Fine' | 'Coarse' | 'Faceted';
   defaultTrack: 'Hard' | 'Glazed' | 'Soft' | 'Wet' | 'Powder';
   climateSummary: string;
-  proxyWeights: Record<string, number>; // Venue similarity weights for transfer learning
 }
 
 export const VENUE_PRESETS: VenuePreset[] = [
@@ -33,16 +32,6 @@ export const VENUE_PRESETS: VenuePreset[] = [
     defaultGrain: 'Fine',
     defaultTrack: 'Hard',
     climateSummary: 'Low-altitude Dalarna inland climate; transformed artificial/natural base that glazes quickly in sun.',
-    proxyWeights: {
-      Falun: 1.75,
-      Lillehammer: 1.35,
-      Oslo: 1.25,
-      Holmenkollen: 1.25,
-      Östersund: 1.3,
-      Lahti: 1.3,
-      Trondheim: 1.25,
-      Ruka: 1.1,
-    },
   },
   {
     id: 'holmenkollen',
@@ -58,15 +47,6 @@ export const VENUE_PRESETS: VenuePreset[] = [
     defaultGrain: 'Coarse',
     defaultTrack: 'Wet',
     climateSummary: 'Maritime fjord humidity, frequent fog, high-moisture transformed tracks near 0°C.',
-    proxyWeights: {
-      Holmenkollen: 1.75,
-      Oslo: 1.75,
-      Drammen: 1.4,
-      Trondheim: 1.35,
-      Falun: 1.25,
-      Lillehammer: 1.2,
-      Lahti: 1.2,
-    },
   },
   {
     id: 'ruka',
@@ -82,12 +62,6 @@ export const VENUE_PRESETS: VenuePreset[] = [
     defaultGrain: 'Fine',
     defaultTrack: 'Hard',
     climateSummary: 'Early-season subarctic cold with stored snow base and aggressive fresh cold crystals.',
-    proxyWeights: {
-      Ruka: 1.75,
-      Beitostølen: 1.25,
-      Lillehammer: 1.15,
-      Falun: 1.1,
-    },
   },
   {
     id: 'lillehammer',
@@ -103,13 +77,6 @@ export const VENUE_PRESETS: VenuePreset[] = [
     defaultGrain: 'Fine',
     defaultTrack: 'Hard',
     climateSummary: 'Dry inland Norwegian winter tracks; firm corduroy climbs and fast stadium descents.',
-    proxyWeights: {
-      Lillehammer: 1.75,
-      Falun: 1.35,
-      Beitostølen: 1.3,
-      Ruka: 1.15,
-      Canmore: 1.1,
-    },
   },
   {
     id: 'davos',
@@ -125,14 +92,6 @@ export const VENUE_PRESETS: VenuePreset[] = [
     defaultGrain: 'Faceted',
     defaultTrack: 'Hard',
     climateSummary: 'High alpine dry cold, abrasive cold-crystal friction, low relative humidity.',
-    proxyWeights: {
-      Davos: 1.75,
-      Toblach: 1.45,
-      'Val di Fiemme': 1.3,
-      Canmore: 1.35,
-      Goms: 1.4,
-      Seefeld: 1.25,
-    },
   },
   {
     id: 'toblach',
@@ -148,14 +107,6 @@ export const VENUE_PRESETS: VenuePreset[] = [
     defaultGrain: 'Fine',
     defaultTrack: 'Glazed',
     climateSummary: 'Dolomites valley inversion cold; dense artificial ribbon with glazed morning corners.',
-    proxyWeights: {
-      Toblach: 1.75,
-      'Val di Fiemme': 1.5,
-      Davos: 1.4,
-      Oberstdorf: 1.25,
-      Seefeld: 1.3,
-      Canmore: 1.2,
-    },
   },
   {
     id: 'val-di-fiemme',
@@ -171,13 +122,6 @@ export const VENUE_PRESETS: VenuePreset[] = [
     defaultGrain: 'Coarse',
     defaultTrack: 'Glazed',
     climateSummary: 'Sun-exposed artificial Dolomite snow; sharp freeze-thaw cycles and icy morning base.',
-    proxyWeights: {
-      'Val di Fiemme': 1.75,
-      Toblach: 1.5,
-      Davos: 1.3,
-      Oberstdorf: 1.25,
-      Falun: 1.15,
-    },
   },
   {
     id: 'canmore',
@@ -193,10 +137,6 @@ export const VENUE_PRESETS: VenuePreset[] = [
     defaultGrain: 'Faceted',
     defaultTrack: 'Hard',
     climateSummary: 'Rocky Mountain continental dry snow; squeaky cold friction with chinook swings.',
-    proxyWeights: {
-      Canmore: 1.75,
-      Davos: 1.35,
-    },
   },
   {
     id: 'custom',
@@ -211,21 +151,8 @@ export const VENUE_PRESETS: VenuePreset[] = [
     defaultGrain: 'Fine',
     defaultTrack: 'Hard',
     climateSummary: 'Equal-weight global prediction using purely snow physics, temperature, humidity, and recency.',
-    proxyWeights: {},
   },
 ];
-
-// --- STONE GRIND PHYSICS LIBRARY ---
-interface GrindProfile {
-  family: 'Fine Linear' | 'Medium Linear' | 'Coarse / Wet' | 'Universal';
-  idealMinC: number;
-  idealMaxC: number;
-  idealHumidity: 'Low' | 'Medium' | 'High';
-  trackPreference: ('Hard' | 'Glazed' | 'Soft' | 'Wet' | 'Powder')[];
-}
-
-const GRIND_LIBRARY: Record<string, GrindProfile> = {
-};
 
 // --- RE-GRIND ERA HELPER ---
 export function isSessionInCurrentGrindEra(ski: Ski | undefined, sessionDate: string): boolean {
@@ -515,15 +442,12 @@ function getVenueSimilarity(sessionLoc: string, preset: VenuePreset, customVenue
   if (customVenue && sLoc.includes(customVenue.toLowerCase())) {
     return 1.85;
   }
-  for (const [proxy, weight] of Object.entries(preset.proxyWeights)) {
-    if (sLoc.includes(proxy.toLowerCase())) {
-      return weight;
-    }
-  }
-  return 1.0;
+  // "Falun — Lugnet" matches tests logged as "Falun" or "Lugnet"
+  const names = preset.name.toLowerCase().split(' — ');
+  return preset.id !== 'custom' && names.some((name) => sLoc.includes(name)) ? 1.75 : 1.0;
 }
 
-function evaluateCamberAndGrindPhysics(
+function evaluateCamberPhysics(
   ski: Ski,
   params: RacePredictionParams
 ): { bonus: number; factors: PredictionFactor[] } {
@@ -542,31 +466,7 @@ function evaluateCamberAndGrindPhysics(
     factors.push({ label: 'Universal Balance', impact: 'positive', detail: 'Optimal mid-range pressure distribution' });
   }
 
-  // 2. Stone grind physics match
-  const grindKey = (ski.grind || '').trim().toUpperCase();
-  const gProfile = GRIND_LIBRARY[grindKey];
-  if (gProfile) {
-    if (params.snowTemp >= gProfile.idealMinC && params.snowTemp <= gProfile.idealMaxC) {
-      bonus += 5;
-      factors.push({
-        label: `Grind ${grindKey} Window`,
-        impact: 'positive',
-        detail: `${gProfile.family} optimal for ${gProfile.idealMinC}°C to ${gProfile.idealMaxC}°C`,
-      });
-    } else if (Math.abs(params.snowTemp - (gProfile.idealMinC + gProfile.idealMaxC) / 2) > 9) {
-      bonus -= 4;
-      factors.push({
-        label: `Grind ${grindKey} Out-of-Band`,
-        impact: 'negative',
-        detail: `Outside nominal ${gProfile.idealMinC}°C..${gProfile.idealMaxC}°C range`,
-      });
-    }
-    if (gProfile.trackPreference.includes(params.trackState)) {
-      bonus += 3;
-    }
-  }
-
-  // 3. Camber DNA (FA/HR/P1/P2) match to track state
+  // 2. Camber DNA (FA/HR/P1/P2) match to track state
   if (typeof ski.hr === 'number' && ski.hr > 0) {
     if ((params.trackState === 'Hard' || params.trackState === 'Glazed') && ski.hr <= 2.4) {
       bonus += 4;
@@ -669,7 +569,7 @@ export function run2027Prediction(
         const winRate = weightedWins / weightSum;
         const elo = eloMap[ski.id] ?? 1500;
         const avgSim = simSum / rawCount;
-        const physics = evaluateCamberAndGrindPhysics(ski, params);
+        const physics = evaluateCamberPhysics(ski, params);
 
         return {
           ski,
@@ -723,9 +623,9 @@ export function run2027Prediction(
         }
         if (r.venueHits > 0) {
           factors.push({
-            label: 'Venue Proxy Proven',
+            label: 'Proven at This Venue',
             impact: 'positive',
-            detail: `${r.venueHits} matched test${r.venueHits > 1 ? 's' : ''} on ${preset.name.split('—')[0].trim()} analog tracks`,
+            detail: `${r.venueHits} matched test${r.venueHits > 1 ? 's' : ''} on ${preset.name.split('—')[0].trim()}`,
           });
         }
         if (r.rawCount <= 2) {
@@ -804,27 +704,6 @@ export function run2027Prediction(
       .map(([grind, v]) => {
         const rawZ = v.zSum / v.wSum;
         const bayesianZ = (v.wSum * rawZ) / (v.wSum + 2.5);
-        const gProf = GRIND_LIBRARY[grind.toUpperCase()];
-        let physicsBonus = 0;
-        const factors: PredictionFactor[] = [];
-        if (gProf) {
-          if (params.snowTemp >= gProf.idealMinC && params.snowTemp <= gProf.idealMaxC) {
-            physicsBonus += 7;
-            factors.push({
-              label: 'Thermal Window Match',
-              impact: 'positive',
-              detail: `${gProf.family} calibrated for ${gProf.idealMinC}°C..${gProf.idealMaxC}°C`,
-            });
-          }
-          if (gProf.trackPreference.includes(params.trackState)) {
-            physicsBonus += 4;
-            factors.push({
-              label: `${params.trackState} Track Fit`,
-              impact: 'positive',
-              detail: 'Micro-groove drainage matches track state',
-            });
-          }
-        }
         return {
           grind,
           bayesianZ,
@@ -833,8 +712,6 @@ export function run2027Prediction(
           count: v.count,
           wSum: v.wSum,
           skis: Array.from(v.skis).slice(0, 4),
-          physicsBonus,
-          factors,
         };
       });
 
@@ -846,8 +723,8 @@ export function run2027Prediction(
     const scored: RacePredictionItem[] = entries
       .map((e) => {
         const normZ = (maxZ - e.bayesianZ) / span;
-        const score = Math.max(1, Math.min(99, Math.round(normZ * 68 + e.winRate * 22 + e.physicsBonus)));
-        const factors = [...e.factors];
+        const score = Math.max(1, Math.min(99, Math.round(normZ * 68 + e.winRate * 22)));
+        const factors: PredictionFactor[] = [];
         if (e.bayesianZ < -0.3) {
           factors.unshift({
             label: 'Fleet-Wide Speed Edge',
@@ -859,7 +736,7 @@ export function run2027Prediction(
           id: e.grind,
           target: 'Grind' as const,
           title: e.grind,
-          subtitle: GRIND_LIBRARY[e.grind.toUpperCase()]?.family || 'Stone Grind Pattern',
+          subtitle: 'Stone Grind Pattern',
           compositeScore: score,
           bayesianZ: e.bayesianZ,
           elo: Math.round(1500 - e.bayesianZ * 60),
@@ -869,8 +746,8 @@ export function run2027Prediction(
           sampleCount: e.count,
           effectiveWeight: Number(e.wSum.toFixed(2)),
           confidencePct: Math.min(99, Math.round((1 - Math.exp(-e.wSum / 4)) * 100)),
-          physicsBonus: e.physicsBonus,
-          factors: factors.slice(0, 4),
+          physicsBonus: 0,
+          factors,
           contributingSkis: e.skis,
         };
       })

@@ -20,7 +20,6 @@ export const auth = getAuth(app);
 
 export const googleProvider = new GoogleAuthProvider();
 SCOPES.forEach((scope) => googleProvider.addScope(scope));
-googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 // In-memory OAuth access token cache (never persisted to localStorage or sessionStorage)
 let cachedAccessToken: string | null = null;
@@ -38,12 +37,16 @@ export function getIsSigningIn(): boolean {
   return isSigningIn;
 }
 
-export async function signInWithGoogleWorkspace(): Promise<{
+export async function signInWithGoogleWorkspace(knownEmail?: string | null): Promise<{
   user: User;
   accessToken: string;
 }> {
   try {
     isSigningIn = true;
+    // A known user goes straight through; only new sign-ins need the account chooser
+    googleProvider.setCustomParameters(
+      knownEmail ? { login_hint: knownEmail } : { prompt: 'select_account' }
+    );
     const result = await signInWithPopup(auth, googleProvider);
     const credential = GoogleAuthProvider.credentialFromResult(result);
     const accessToken = credential?.accessToken || '';

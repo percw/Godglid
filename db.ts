@@ -6,8 +6,6 @@ export const STORAGE_KEYS = {
   ATHLETES: 'godglid_demo_athletes_v3',
   TESTERS: 'godglid_demo_testers_v3',
   TEAM: 'godglid_demo_team_v3',
-  HAS_ONBOARDED: 'godglid_demo_onboarded_v3',
-  WAX_INVENTORY: 'godglid_demo_wax_v3',
   THEME: 'godglid_theme',
 };
 

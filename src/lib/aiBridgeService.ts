@@ -106,8 +106,8 @@ Extract every test table and return ONLY a valid JSON block (no extra prose) mat
     {
       "category": "Topping",
       "rows": [
-        { "rank": 1, "bib": "1", "product_name": "Swix TSP10", "diff_cm": 0 },
-        { "rank": 2, "bib": "4", "product_name": "Rex NFX 21G", "diff_cm": 15 }
+        { "rank": 1, "bib": "1", "product_name": "Topping A", "diff_cm": 0 },
+        { "rank": 2, "bib": "4", "product_name": "Topping B", "diff_cm": 15 }
       ]
     }
   ]
