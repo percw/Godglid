@@ -324,7 +324,7 @@ export const RaceLab2027: React.FC<RaceLab2027Props> = ({
                 }`}
               >
                 {v.id === 'falun-2027' && <Trophy size={13} />}
-                {v.name.split('—')[0].trim()}
+                {v.id === 'custom' ? tx('Annet sted', 'Other venue') : v.name.split('—')[0].trim()}
               </button>
             );
           })}
@@ -335,7 +335,9 @@ export const RaceLab2027: React.FC<RaceLab2027Props> = ({
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
             <span className="font-bold text-[#0E1726] dark:text-[#F1F5F9] inline-flex items-center gap-1.5">
               <Mountain size={14} className="text-[#0066FF] dark:text-[#00D2FF]" />
-              {activePreset.name} ({activePreset.country[lang]})
+              {activePreset.id === 'custom'
+                ? params.customVenue || tx('Annet sted', 'Other venue')
+                : `${activePreset.name} (${activePreset.country[lang]})`}
             </span>
             <span className="text-[#94A3B8]">·</span>
             <span className="font-mono text-[#475569] dark:text-[#94A3B8]">
@@ -931,7 +933,9 @@ export const RaceLab2027: React.FC<RaceLab2027Props> = ({
               {tx('GodGlid · Plan for renndagen', 'GodGlid · Race day plan')}
             </div>
             <h1 className="font-display text-2xl font-extrabold mt-1">
-              {activePreset.name} ({activePreset.country[lang]})
+              {activePreset.id === 'custom'
+                ? params.customVenue || tx('Annet sted', 'Other venue')
+                : `${activePreset.name} (${activePreset.country[lang]})`}
             </h1>
             <div className="text-xs font-mono mt-1">
               {tx('Lag: ', 'Team: ')}{teamProfile?.name || tx('Smørelaget', 'Service Team')} {tx('· Utøver: ', '· Athlete: ')}{athleteLabel} {tx('· Skrevet ut:', '· Printed:')}{' '}
