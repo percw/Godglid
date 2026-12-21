@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
-import { X, Printer, Edit2, Save, Star, Share2 } from 'lucide-react';
+import { X, Printer, Edit2, Image as ImageIcon, Save, Star, Share2 } from 'lucide-react';
 import { Ski, TestSession } from '../types';
+import { shareResultImage } from '../src/lib/shareImage';
+import { useI18n } from '../src/lib/i18n';
 
 interface TestDetailViewProps {
   session: TestSession;
@@ -19,9 +21,20 @@ export const TestDetailView: React.FC<TestDetailViewProps> = ({
   onUpdateSession,
   onShareSessionToCommunity,
 }) => {
+  const { lang, tx, term } = useI18n();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<TestSession>(session);
   const [saving, setSaving] = useState(false);
+  const [shareError, setShareError] = useState('');
+
+  const handleShareImage = async () => {
+    setShareError('');
+    try {
+      await shareResultImage(draft, skis, lang);
+    } catch {
+      setShareError(tx('Klarte ikke å lage bildet. Prøv igjen.', 'Could not create the image. Try again.'));
+    }
+  };
 
   const sortedResults = [...draft.results].sort((a, b) => a.rank - b.rank);
 
@@ -45,93 +58,96 @@ export const TestDetailView: React.FC<TestDetailViewProps> = ({
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="sticky top-0 z-10 px-6 py-4 bg-white dark:bg-[#111827] border-b border-[#E2E8F0] dark:border-[#1E293B] flex items-center justify-between gap-4">
-          <div className="min-w-0">
-            <h2 className="font-display text-lg sm:text-xl font-extrabold tracking-tight truncate">
-              {draft.location} · {draft.date}
-            </h2>
-            <p className="text-xs font-mono text-[#475569] dark:text-[#94A3B8] mt-0.5">
-              {draft.session_type === 'Product'
-                ? `Product Test (${draft.product_category || 'Wax'})`
-                : `${draft.protocol || 'Glide'} Fleet Test`}{' '}
-              · Tester: {draft.tester_name || 'Service Tech'}
-            </p>
-          </div>
-
-          <div className="no-print flex items-center gap-2 shrink-0">
-            {onShareSessionToCommunity && (
-              <button
-                type="button"
-                onClick={() => onShareSessionToCommunity(draft.id)}
-                className="h-9 px-3 rounded-lg border border-[#059669]/40 bg-[#059669]/10 hover:bg-[#059669]/15 text-[#059669] dark:text-[#10B981] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <Share2 size={14} /> Share
-              </button>
-            )}
+        <div className="sticky top-0 z-10 px-4 sm:px-6 py-4 bg-white dark:bg-[#111827] border-b border-[#E2E8F0] dark:border-[#1E293B] space-y-3">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="font-display text-lg sm:text-xl font-extrabold tracking-tight">
+                {draft.location}
+              </h2>
+              <p className="text-sm text-[#475569] dark:text-[#94A3B8] mt-0.5">
+                {draft.session_type === 'Product'
+                  ? `${tx('Produkttest', 'Product test')} (${term(draft.product_category || 'Wax')})`
+                  : draft.protocol === 'Kick'
+                  ? tx('Festetest', 'Kick test')
+                  : tx('Glidtest', 'Glide test')}{' '}
+                · {new Date(`${draft.date}T12:00:00`).toLocaleDateString(lang === 'no' ? 'nb-NO' : 'en-GB')}
+                {draft.tester_name ? ` · ${draft.tester_name}` : ''}
+              </p>
+            </div>
             <button
               type="button"
-              onClick={() => window.print()}
-              className="h-9 px-3 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              onClick={onClose}
+              className="no-print h-11 w-11 shrink-0 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] flex items-center justify-center text-[#475569] dark:text-[#94A3B8] cursor-pointer"
+              aria-label={tx('Lukk testen', 'Close test')}
             >
-              <Printer size={14} /> Print
+              <X size={18} />
             </button>
+          </div>
+
+          <div className="no-print flex flex-wrap items-center gap-2">
             {editing ? (
               <button
                 type="button"
                 onClick={handleSave}
                 disabled={saving}
-                className="h-9 px-3.5 rounded-lg bg-[#059669] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                className="h-11 px-4 rounded-lg bg-[#059669] text-white text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer"
               >
-                <Save size={14} /> Save
+                <Save size={15} /> {tx('Lagre', 'Save')}
               </button>
             ) : (
-              <button
-                type="button"
-                onClick={() => setEditing(true)}
-                className="h-9 px-3 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <Edit2 size={14} /> Edit
+              <>
+                <button
+                  type="button"
+                  onClick={handleShareImage}
+                  className="h-11 px-4 rounded-lg bg-[#0066FF] hover:bg-[#0052CC] text-white text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <ImageIcon size={15} /> {tx('Del som bilde', 'Share as image')}
+                </button>
+                <button type="button" onClick={() => setEditing(true)} className="h-11 px-3.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer">
+                  <Edit2 size={15} /> {tx('Endre', 'Edit')}
+                </button>
+              </>
+            )}
+            <button type="button" onClick={() => window.print()} className="h-11 px-3.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer">
+              <Printer size={15} /> {tx('Skriv ut', 'Print')}
+            </button>
+            {onShareSessionToCommunity && (
+              <button type="button" onClick={() => onShareSessionToCommunity(draft.id)} className="h-11 px-3.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer">
+                <Share2 size={15} /> {tx('Del åpent', 'Share openly')}
               </button>
             )}
-            <button
-              type="button"
-              onClick={onClose}
-              className="h-9 w-9 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] flex items-center justify-center text-[#94A3B8] hover:text-[#0E1726] dark:hover:text-[#F1F5F9] cursor-pointer"
-              aria-label="Close session detail"
-            >
-              <X size={18} />
-            </button>
           </div>
+          {shareError && <p className="text-sm text-red-600 dark:text-red-400">{shareError}</p>}
         </div>
 
         <div className="p-6 space-y-5">
           {/* Weather Strip */}
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 font-mono text-xs">
             <div className="p-3 rounded-xl bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B]">
-              <div className="text-[10px] text-[#94A3B8]">Air Temp</div>
+              <div className="text-[10px] text-[#94A3B8]">{tx('Luft', 'Air')}</div>
               <div className="font-bold text-sm mt-0.5 tabular-nums">
                 {draft.air_temp !== null ? `${draft.air_temp}°C` : '—'}
               </div>
             </div>
             <div className="p-3 rounded-xl bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B]">
-              <div className="text-[10px] text-[#94A3B8]">Snow Temp</div>
+              <div className="text-[10px] text-[#94A3B8]">{tx('Snø', 'Snow')}</div>
               <div className="font-bold text-sm mt-0.5 tabular-nums">
                 {draft.snow_temp !== null ? `${draft.snow_temp}°C` : '—'}
               </div>
             </div>
             <div className="p-3 rounded-xl bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B]">
-              <div className="text-[10px] text-[#94A3B8]">Humidity</div>
+              <div className="text-[10px] text-[#94A3B8]">{tx('Fuktighet', 'Humidity')}</div>
               <div className="font-bold text-sm mt-0.5 tabular-nums">
                 {draft.humidity !== null ? `${draft.humidity}%` : '—'}
               </div>
             </div>
             <div className="p-3 rounded-xl bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B]">
-              <div className="text-[10px] text-[#94A3B8]">Snow Grain</div>
-              <div className="font-bold text-sm mt-0.5">{draft.grain_shape || draft.snow_type}</div>
+              <div className="text-[10px] text-[#94A3B8]">{tx('Snøtype', 'Snow type')}</div>
+              <div className="font-bold text-sm mt-0.5">{term(draft.grain_shape || draft.snow_type)}</div>
             </div>
             <div className="p-3 rounded-xl bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B]">
-              <div className="text-[10px] text-[#94A3B8]">Track State</div>
-              <div className="font-bold text-sm mt-0.5">{draft.track_state || 'Hard'}</div>
+              <div className="text-[10px] text-[#94A3B8]">{tx('Spor', 'Track')}</div>
+              <div className="font-bold text-sm mt-0.5">{term(draft.track_state || 'Hard')}</div>
             </div>
           </div>
 
@@ -140,15 +156,15 @@ export const TestDetailView: React.FC<TestDetailViewProps> = ({
             <table className="w-full text-left border-collapse text-xs font-mono">
               <thead>
                 <tr className="bg-[#F7F9FC] dark:bg-[#161F30] border-b border-[#E2E8F0] dark:border-[#1E293B] text-[#475569] dark:text-[#94A3B8]">
-                  <th className="py-2.5 px-3">Rank</th>
+                  <th className="py-2.5 px-3">{tx('Plass', 'Rank')}</th>
                   <th className="py-2.5 px-3">
-                    {draft.session_type === 'Product' ? 'Wax / Product' : 'Ski Pair'}
+                    {draft.session_type === 'Product' ? tx('Produkt', 'Product') : tx('Skipar', 'Ski Pair')}
                   </th>
-                  <th className="py-2.5 px-3">Grind / Spec</th>
+                  <th className="py-2.5 px-3">{tx('Slip og smøring', 'Grind and wax')}</th>
                   <th className="py-2.5 px-3">
-                    {draft.protocol === 'Kick' ? 'Kick / Glide' : 'Gap (cm)'}
+                    {draft.protocol === 'Kick' ? tx('Feste / glid', 'Kick / Glide') : tx('Bak (cm)', 'Behind (cm)')}
                   </th>
-                  <th className="py-2.5 px-3 text-right">Call</th>
+                  <th className="py-2.5 px-3 text-right">{tx('Valg', 'Pick')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E2E8F0] dark:divide-[#1E293B]">
@@ -172,14 +188,14 @@ export const TestDetailView: React.FC<TestDetailViewProps> = ({
                       <td className="py-2.5 px-3 font-extrabold tabular-nums">#{r.rank}</td>
                       <td className="py-2.5 px-3 font-sans font-bold text-[#0E1726] dark:text-[#F1F5F9]">
                         {draft.session_type === 'Product'
-                          ? r.product_name || `Bib ${r.bib}`
+                          ? r.product_name || tx(`Nr. ${r.bib}`, `Bib ${r.bib}`)
                           : ski?.nickname
                           ? `${ski.nickname} (#${ski.id})`
                           : `#${r.ski_id}`}
                       </td>
                       <td className="py-2.5 px-3 text-[#475569] dark:text-[#94A3B8]">
-                        {r.grind || ski?.grind || 'Base'}
-                        {ski ? ` · ${ski.construction}` : ''}
+                        {r.grind || ski?.grind || tx('ukjent slip', 'unknown grind')}
+                        {ski ? ` · ${term(ski.construction)}` : ''}
                         {[r.kick_base, r.kick_middle, r.kick_top].some(Boolean) && (
                           <div className="mt-0.5">
                             {[r.kick_base, r.kick_middle, r.kick_top].filter(Boolean).join(' + ')}
@@ -204,7 +220,7 @@ export const TestDetailView: React.FC<TestDetailViewProps> = ({
                             className="w-20 h-7 px-2 rounded bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B]"
                           />
                         ) : r.diff_cm === 0 ? (
-                          <span className="text-[#059669] dark:text-[#10B981] font-bold">WIN</span>
+                          <span className="text-[#059669] dark:text-[#10B981] font-bold">{tx('Best', 'Best')}</span>
                         ) : (
                           `+${r.diff_cm} cm`
                         )}
@@ -212,7 +228,7 @@ export const TestDetailView: React.FC<TestDetailViewProps> = ({
                       <td className="py-2.5 px-3 text-right">
                         {r.is_race_pair && (
                           <span className="inline-flex items-center gap-1 text-[#D97706] dark:text-[#F59E0B] font-bold">
-                            <Star size={12} fill="currentColor" /> Race
+                            <Star size={12} fill="currentColor" /> {tx('Renn', 'Race')}
                           </span>
                         )}
                       </td>
@@ -226,7 +242,7 @@ export const TestDetailView: React.FC<TestDetailViewProps> = ({
           {/* Notes */}
           <div className="space-y-1.5">
             <label className="text-xs font-mono uppercase tracking-wider font-bold text-[#475569] dark:text-[#94A3B8]">
-              Technician Notes
+              {tx('Notater', 'Notes')}
             </label>
             {editing ? (
               <textarea
@@ -237,7 +253,7 @@ export const TestDetailView: React.FC<TestDetailViewProps> = ({
               />
             ) : (
               <p className="text-sm text-[#475569] dark:text-[#94A3B8]">
-                {draft.notes || 'No notes logged for this session.'}
+                {draft.notes || tx('Ingen notater.', 'No notes.')}
               </p>
             )}
           </div>

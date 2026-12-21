@@ -67,22 +67,21 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
     invitedSheetId || savedSpreadsheetId ? 'connect' : 'create'
   );
 
-  const { lang } = useI18n();
-  const tx = (no: string, en: string) => (lang === 'no' ? no : en);
+  const { lang, tx } = useI18n();
   const localRecordCount = localWorkspace
     ? localWorkspace.sessions.length + localWorkspace.skis.length
     : 0;
   const [includeLocalData, setIncludeLocalData] = useState(localRecordCount > 0);
   const ownTester = {
     id: 'tester_1',
-    name: user.displayName || 'Tester 1',
+    name: user.displayName || tx('Tester 1', 'Tester 1'),
     initials: (user.displayName || 'T1').slice(0, 2).toUpperCase(),
   };
 
   // Option A: Create New Sheet
   const [teamName, setTeamName] = useState('');
   const [firstAthlete, setFirstAthlete] = useState(
-    user.displayName?.split(' ')[0] || 'Athlete 1'
+    user.displayName?.split(' ')[0] || tx('Utøver 1', 'Athlete 1')
   );
   const [includeSampleData, setIncludeSampleData] = useState(false);
   const [confirmCreateOpen, setConfirmCreateOpen] = useState(false);
@@ -164,8 +163,8 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
       const token = await ensureToken();
       if (!token) return;
 
-      const cleanTeam = teamName.trim() || 'Nordic Ski Team';
-      const athleteName = firstAthlete.trim() || 'Athlete 1';
+      const cleanTeam = teamName.trim() || tx('Skilaget', 'Ski team');
+      const athleteName = firstAthlete.trim() || tx('Utøver 1', 'Athlete 1');
       const primaryAthleteId = 'ath_primary';
       const athletes = [
         {
@@ -196,7 +195,7 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
       if (err instanceof SheetsAuthError && err.status === 401) {
         setNeedsReauth(true);
       }
-      setError(err?.message || 'Failed to create Google Sheet.');
+      setError(err?.message || tx('Klarte ikke å lage Google-arket.', 'Could not create the Google Sheet.'));
     } finally {
       setBusy(false);
     }
@@ -211,7 +210,7 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
       const token = await ensureToken();
       if (!token) return;
 
-      const athleteName = firstAthlete.trim() || user.displayName?.split(' ')[0] || 'Athlete 1';
+      const athleteName = firstAthlete.trim() || user.displayName?.split(' ')[0] || tx('Utøver 1', 'Athlete 1');
       await initializeGodGlidTabs(token, inspected.spreadsheetId, inspected.missingTabs, {
         teamName: inspected.title,
         athletes: [
@@ -232,7 +231,7 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
       if (err instanceof SheetsAuthError && err.status === 401) {
         setNeedsReauth(true);
       }
-      setError(err?.message || 'Could not initialize tabs in that Google Sheet.');
+      setError(err?.message || tx('Klarte ikke å lage fanene i Google-arket.', 'Could not initialize tabs in that Google Sheet.'));
     } finally {
       setBusy(false);
     }
@@ -284,8 +283,8 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
               </div>
               <p className="text-xs text-[#475569] dark:text-[#94A3B8]">
                 {savedSpreadsheetTitle
-                  ? `Reconnect to resume syncing "${savedSpreadsheetTitle}".`
-                  : 'Refresh your Google Sheets permission to create or open a spreadsheet.'}
+                  ? tx(`Koble til igjen for å synkronisere «${savedSpreadsheetTitle}».`, `Reconnect to resume syncing "${savedSpreadsheetTitle}".`)
+                  : tx('Gi tilgang til Google Sheets på nytt for å lage eller åpne et ark.', 'Refresh your Google Sheets permission to create or open a spreadsheet.')}
               </p>
             </div>
             <GoogleSignInButton
@@ -306,7 +305,7 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
                     }
                   }
                 } catch (err: any) {
-                  setError(err?.message || 'Google authorization failed.');
+                  setError(err?.message || tx('Google ga ikke tilgang. Prøv igjen.', 'Google did not give access. Try again.'));
                 } finally {
                   setBusy(false);
                 }
@@ -397,7 +396,7 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
                     type="text"
                     value={teamName}
                     onChange={(e) => setTeamName(e.target.value)}
-                    placeholder="e.g. Lillehammer SK"
+                    placeholder={tx('f.eks. Lillehammer SK', 'e.g. Lillehammer SK')}
                     className="w-full h-10 px-3 rounded-lg bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B] text-sm"
                   />
                 </div>
@@ -409,7 +408,7 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
                     type="text"
                     value={firstAthlete}
                     onChange={(e) => setFirstAthlete(e.target.value)}
-                    placeholder="e.g. Ingrid"
+                    placeholder={tx('f.eks. Ingrid', 'e.g. Ingrid')}
                     className="w-full h-10 px-3 rounded-lg bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B] text-sm"
                   />
                 </div>
@@ -526,7 +525,7 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
                     <div>
                       <div className="font-display font-bold text-sm">{inspected.title}</div>
                       <div className="text-[11px] font-mono text-[#475569] dark:text-[#94A3B8]">
-                        Existing tabs: {inspected.existingTabs.join(', ') || 'None'}
+                        {tx('Faner i arket: ', 'Existing tabs: ')}{inspected.existingTabs.join(', ') || tx('Ingen', 'None')}
                       </div>
                     </div>
                     {inspected.isInitialized && (
@@ -550,8 +549,8 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
                   ) : (
                     <div className="space-y-3">
                       <p className="text-xs text-[#475569] dark:text-[#94A3B8]">
-                        This spreadsheet does not yet have GodGlid tabs. We can add the missing tabs (
-                        <span className="font-mono">{inspected.missingTabs.join(', ')}</span>) without touching your existing tabs.
+                        {tx('Arket har ikke GodGlid-faner ennå. Appen kan legge til fanene som mangler (', 'This spreadsheet does not yet have GodGlid tabs. We can add the missing tabs (')}
+                        <span className="font-mono">{inspected.missingTabs.join(', ')}</span>{tx(') uten å røre det du har fra før.', ') without touching your existing tabs.')}
                       </p>
                       <button
                         type="button"
@@ -576,7 +575,7 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
                 onClick={onUseFirebaseInstead}
                 className="font-semibold hover:text-[#0066FF] dark:hover:text-[#00D2FF] inline-flex items-center gap-1.5 cursor-pointer"
               >
-                <Cloud size={13} /> Use Built-In Cloud Team Instead
+                <Cloud size={13} /> {tx('Bruk lag uten Google-ark', 'Use a team without a Google Sheet')}
               </button>
             )}
             {onUseDemoInstead && (
@@ -585,7 +584,7 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
                 onClick={onUseDemoInstead}
                 className="font-semibold hover:text-[#0066FF] dark:hover:text-[#00D2FF] inline-flex items-center gap-1 cursor-pointer"
               >
-                <Sparkles size={13} /> Demo Sandbox
+                <Sparkles size={13} /> {tx('Prøv demoen', 'Try the demo')}
               </button>
             )}
           </div>
@@ -611,9 +610,9 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
                   {tx('Opprette nytt Google-ark på kontoen din?', 'Create New Google Sheet in Your Account?')}
                 </h3>
                 <p className="text-xs text-[#475569] dark:text-[#94A3B8] leading-relaxed">
-                  This will create a new spreadsheet titled{' '}
-                  <strong>"GodGlid — {teamName.trim() || 'Nordic Ski Team'}"</strong> with 5 tabs (Config, Athletes, Testers, Skis, Sessions)
-                  {includeLocalData ? ' and copy in the data from this device.' : includeSampleData ? ' and add made-up sample tests.' : ' with empty headers ready for your team.'}
+                  {tx('Appen lager et nytt ark som heter', 'This will create a new spreadsheet titled')}{' '}
+                  <strong>"GodGlid — {teamName.trim() || tx('Skilaget', 'Ski team')}"</strong> {tx('med faner for utøvere, testere, ski og tester', 'with tabs for athletes, testers, skis and tests')}
+                  {includeLocalData ? tx(' og kopierer inn dataene fra denne enheten.', ' and copy in the data from this device.') : includeSampleData ? tx(' og legger inn oppdiktede eksempeltester.', ' and add made-up sample tests.') : tx(' klart til bruk.', ' ready to use.')}
                 </p>
               </div>
             </div>
@@ -623,7 +622,7 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
                 onClick={() => setConfirmCreateOpen(false)}
                 className="h-9 px-4 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] text-xs font-semibold cursor-pointer"
               >
-                Cancel
+                {tx('Avbryt', 'Cancel')}
               </button>
               <button
                 type="button"
@@ -653,11 +652,11 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
               </div>
               <div className="space-y-1">
                 <h3 className="font-display text-base font-bold">
-                  Add GodGlid Tabs to "{inspected.title}"?
+                  {tx('Legge GodGlid-faner i "', 'Add GodGlid Tabs to "')}{inspected.title}"?
                 </h3>
                 <p className="text-xs text-[#475569] dark:text-[#94A3B8] leading-relaxed">
-                  This will add {inspected.missingTabs.length} new tab(s):{' '}
-                  <span className="font-mono">{inspected.missingTabs.join(', ')}</span> and write column headers. Your existing tabs ({inspected.existingTabs.join(', ')}) will not be modified.
+                  {tx('Appen legger til ', 'This will add ')}{inspected.missingTabs.length} {tx('nye faner:', 'new tab(s):')}{' '}
+                  <span className="font-mono">{inspected.missingTabs.join(', ')}</span> {tx('og skriver kolonnenavn. Fanene du har (', 'and write column headers. Your existing tabs (')}{inspected.existingTabs.join(', ')}{tx(') blir ikke endret.', ') will not be modified.')}
                 </p>
               </div>
             </div>
@@ -667,14 +666,14 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
                 onClick={() => setConfirmInitOpen(false)}
                 className="h-9 px-4 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] text-xs font-semibold cursor-pointer"
               >
-                Cancel
+                {tx('Avbryt', 'Cancel')}
               </button>
               <button
                 type="button"
                 onClick={handleExecuteInitTabs}
                 className="h-9 px-4 rounded-lg bg-[#0066FF] hover:bg-[#0052CC] text-white text-xs font-bold cursor-pointer"
               >
-                Confirm &amp; Add Tabs
+                {tx('Legg til fanene', 'Add the tabs')}
               </button>
             </div>
           </div>

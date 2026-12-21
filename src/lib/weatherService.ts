@@ -179,3 +179,26 @@ export async function fetchVenueHourlyForecast(
     throw err;
   }
 }
+
+/** Air temperature and humidity where the user stands. `denied` means the browser gave no position. */
+export async function fetchLocalWeather(): Promise<{ airTemp: number; humidity: number | null } | 'denied'> {
+  const position = await new Promise<GeolocationPosition | null>((resolve) => {
+    if (!navigator.geolocation) return resolve(null);
+    navigator.geolocation.getCurrentPosition(resolve, () => resolve(null), { timeout: 8000 });
+  });
+  if (!position) return 'denied';
+  // Two decimals is about 1 km: enough for weather, without sending the exact position
+  const { latitude, longitude } = position.coords;
+  const resp = await fetch(
+    `https://api.open-meteo.com/v1/forecast?latitude=${latitude.toFixed(2)}&longitude=${longitude.toFixed(2)}` +
+      '&current=temperature_2m,relative_humidity_2m'
+  );
+  if (!resp.ok) throw new Error(`Weather API error (${resp.status})`);
+  const { current } = await resp.json();
+  if (typeof current?.temperature_2m !== 'number') throw new Error('Weather API returned no temperature');
+  return {
+    airTemp: current.temperature_2m,
+    humidity:
+      typeof current.relative_humidity_2m === 'number' ? Math.round(current.relative_humidity_2m) : null,
+  };
+}

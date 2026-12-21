@@ -58,14 +58,14 @@ const DICTIONARY: Record<string, { en: string; no: string }> = {
   'logger.title': { en: 'Field Test Logger', no: 'Feltlogger for skitest' },
   'logger.subtitle': {
     en: 'Fast cold-weather logging for glide, kick, blind A/B heats, brackets & AI sheets.',
-    no: 'Rask logging i kulda for glid, feste, blindtest, sluttspill og AI-skanning.',
+    no: 'Rask logging i kulda for glid, feste, blindtest, utslagstest og AI-skanning.',
   },
   'logger.gloveMode': { en: 'Glove Mode', no: 'Vottemodus' },
   'logger.blindTab': { en: 'Blind A/B', no: 'Blindtest' },
   'logger.glideTab': { en: 'Glide Heat', no: 'Glidtest' },
   'logger.kickTab': { en: 'Classic Kick', no: 'Festetest' },
   'logger.productTab': { en: 'Wax / Product', no: 'Smøring / Produkt' },
-  'logger.bracketTab': { en: 'Knockout Bracket', no: 'Sluttspill' },
+  'logger.bracketTab': { en: 'Knockout Bracket', no: 'Utslagstest' },
   'logger.ocrTab': { en: 'AI Sheet Scan', no: 'AI-skann ark' },
   'logger.blindSetup': { en: '1. Select Skis & Shuffle Blind Codes', no: '1. Velg ski og trekk blindkoder' },
   'logger.blindLock': { en: 'Lock Identities & Start Blind Run', no: 'Skjul ski-ID og start blindtest' },
@@ -166,8 +166,43 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   );
 };
 
-export function useI18n(): I18nContextValue {
-  return useContext(I18nContext);
+/** Norwegian names for the fixed values stored in the sheet. The stored value stays English. */
+const TERMS: Record<string, string> = {
+  Skate: 'Skøyting',
+  Classic: 'Klassisk',
+  Cold: 'Kald',
+  Warm: 'Varm',
+  Wet: 'Våt',
+  New: 'Nysnø',
+  Fine: 'Finkornet',
+  Coarse: 'Grovkornet',
+  Faceted: 'Kantkornet',
+  Transformed: 'Omdannet',
+  Hard: 'Hardt',
+  Glazed: 'Blankt',
+  Soft: 'Mykt',
+  Powder: 'Løst',
+  Paraffin: 'Glider',
+  Structure: 'Struktur',
+  Product: 'Produkt',
+  Other: 'Annet',
+  Wax: 'Smøring',
+  Glide: 'Glid',
+  Kick: 'Feste',
+  Grind: 'Slip',
+  All: 'Alle',
+  Unlogged: 'Ikke ført',
+  Unknown: 'Ukjent',
+};
+
+export function useI18n() {
+  const context = useContext(I18nContext);
+  const { lang } = context;
+  return {
+    ...context,
+    tx: (no: string, en: string) => (lang === 'no' ? no : en),
+    term: (value: string) => (lang === 'no' && TERMS[value]) || value,
+  };
 }
 
 export const LanguageToggle: React.FC<{ compact?: boolean }> = ({ compact = false }) => {

@@ -3,6 +3,7 @@ import { X, Trophy, ThermometerSnowflake } from 'lucide-react';
 import { Ski, TestSession } from '../types';
 import { computeFleetAuthority, computeHeadToHead } from '../src/lib/analyticsEngine';
 import { CamberCurveSvg } from './CamberCurveSvg';
+import { useI18n } from '../src/lib/i18n';
 
 interface CompareSkisModalProps {
   skiIds: string[];
@@ -25,6 +26,7 @@ export const CompareSkisModal: React.FC<CompareSkisModalProps> = ({
   onClose,
   onSelectSession,
 }) => {
+  const { tx, term } = useI18n();
   const selectedSkis = useMemo(
     () =>
       skiIds
@@ -60,7 +62,7 @@ export const CompareSkisModal: React.FC<CompareSkisModalProps> = ({
         <div className="sticky top-0 z-10 px-6 py-4 bg-white dark:bg-[#111827] border-b border-[#E2E8F0] dark:border-[#1E293B] flex items-center justify-between gap-4">
           <div>
             <p className="text-xs font-mono uppercase tracking-[0.14em] text-[#0066FF] dark:text-[#00D2FF] font-bold">
-              Head-to-Head Digital Twin Comparator
+              {tx('Sammenlign ski', 'Compare skis')}
             </p>
             <h2 className="font-display text-xl font-extrabold tracking-tight mt-0.5">
               {selectedSkis.map((s) => s.nickname || `#${s.id}`).join(' vs ')}
@@ -71,7 +73,7 @@ export const CompareSkisModal: React.FC<CompareSkisModalProps> = ({
             type="button"
             onClick={onClose}
             className="h-9 w-9 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] flex items-center justify-center text-[#475569] dark:text-[#94A3B8] hover:text-[#0E1726] dark:hover:text-[#F1F5F9] cursor-pointer"
-            aria-label="Close comparison"
+            aria-label={tx('Lukk sammenligningen', 'Close comparison')}
           >
             <X size={18} />
           </button>
@@ -100,11 +102,11 @@ export const CompareSkisModal: React.FC<CompareSkisModalProps> = ({
                         {ski.nickname || `#${ski.id}`}
                       </div>
                       <div className="text-xs font-mono text-[#475569] dark:text-[#94A3B8]">
-                        {ski.brand} · {ski.grind || 'Base'} · {ski.construction}
+                        {ski.brand} · {ski.grind || tx('ukjent slip', 'unknown grind')} · {term(ski.construction)}
                       </div>
                     </div>
                     <div className="text-right font-mono">
-                      <div className="text-[10px] uppercase text-[#94A3B8]">H2H Wins</div>
+                      <div className="text-[10px] uppercase text-[#94A3B8]">{tx('Seire mot hverandre', 'Wins against each other')}</div>
                       <div className="text-lg font-extrabold tabular-nums inline-flex items-center gap-1">
                         <Trophy size={13} className="text-[#D97706]" />
                         {wins}
@@ -114,7 +116,7 @@ export const CompareSkisModal: React.FC<CompareSkisModalProps> = ({
 
                   <div className="grid grid-cols-3 gap-2 pt-2 border-t border-[#E2E8F0] dark:border-[#1E293B] font-mono text-xs">
                     <div>
-                      <div className="text-[10px] text-[#94A3B8]">EB Z</div>
+                      <div className="text-[10px] text-[#94A3B8]">{tx('Z', 'Z')}</div>
                       <div className="font-bold tabular-nums">
                         {auth ? auth.bayesianZ.toFixed(2) : '—'}
                       </div>
@@ -124,7 +126,7 @@ export const CompareSkisModal: React.FC<CompareSkisModalProps> = ({
                       <div className="font-bold tabular-nums">{auth?.elo ?? 1500}</div>
                     </div>
                     <div>
-                      <div className="text-[10px] text-[#94A3B8]">Shared Lag</div>
+                      <div className="text-[10px] text-[#94A3B8]">{tx('Snitt bak', 'Average behind')}</div>
                       <div className="font-bold tabular-nums">+{Math.round(avgDiff)}cm</div>
                     </div>
                   </div>
@@ -133,11 +135,11 @@ export const CompareSkisModal: React.FC<CompareSkisModalProps> = ({
                   <div className="space-y-1">
                     <div className="flex justify-between text-[10px] font-mono text-[#475569] dark:text-[#94A3B8]">
                       <span className="inline-flex items-center gap-1">
-                        <ThermometerSnowflake size={10} /> Thermal Envelope
+                        <ThermometerSnowflake size={10} /> {tx('Temperaturområde', 'Temperature range')}
                       </span>
                       <span className="tabular-nums">
                         {tempInfo.sweetAvg !== null
-                          ? `Sweet ${tempInfo.sweetAvg.toFixed(1)}°C`
+                          ? tx(`Best ved ${tempInfo.sweetAvg.toFixed(1)} °C`, `Best at ${tempInfo.sweetAvg.toFixed(1)} °C`)
                           : `${tempInfo.min}°..${tempInfo.max}°C`}
                       </span>
                     </div>
@@ -166,7 +168,7 @@ export const CompareSkisModal: React.FC<CompareSkisModalProps> = ({
           {/* Overlaid Camber Curve Digital Twin */}
           <div className="space-y-2">
             <h3 className="text-xs font-mono uppercase tracking-wider font-bold text-[#475569] dark:text-[#94A3B8]">
-              Overlaid Camber &amp; Pressure Zone Profile
+              {tx('Spenn og trykksoner lagt oppå hverandre', 'Camber and pressure zones overlaid')}
             </h3>
             <CamberCurveSvg skis={selectedSkis} height={200} />
           </div>
@@ -174,20 +176,20 @@ export const CompareSkisModal: React.FC<CompareSkisModalProps> = ({
           {/* Shared Sessions Head-to-Head Ledger */}
           <div className="space-y-2">
             <h3 className="text-xs font-mono uppercase tracking-wider font-bold text-[#475569] dark:text-[#94A3B8]">
-              Direct Shared Test Heats ({h2h.sharedSessions.length})
+              {tx('Tester der de møttes (', 'Tests where they met (')}{h2h.sharedSessions.length})
             </h3>
             {h2h.sharedSessions.length === 0 ? (
               <div className="p-6 rounded-xl bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B] text-center text-sm text-[#475569] dark:text-[#94A3B8]">
-                These skis have not raced directly in the same test heat yet. Use Elo &amp; Camber overlay above for indirect comparison.
+                {tx('Disse skiene har ikke vært i samme test ennå. Logg en test med dem for et sikkert svar.', 'These skis have not been in the same test yet. Log a test with them for a reliable answer.')}
               </div>
             ) : (
               <div className="overflow-x-auto rounded-xl border border-[#E2E8F0] dark:border-[#1E293B]">
                 <table className="w-full text-left border-collapse text-xs font-mono">
                   <thead>
                     <tr className="bg-[#F7F9FC] dark:bg-[#161F30] border-b border-[#E2E8F0] dark:border-[#1E293B] text-[#475569] dark:text-[#94A3B8]">
-                      <th className="py-2.5 px-3">Date</th>
-                      <th className="py-2.5 px-3">Venue</th>
-                      <th className="py-2.5 px-3">Air</th>
+                      <th className="py-2.5 px-3">{tx('Dato', 'Date')}</th>
+                      <th className="py-2.5 px-3">{tx('Sted', 'Venue')}</th>
+                      <th className="py-2.5 px-3">{tx('Luft', 'Air')}</th>
                       {selectedSkis.map((ski, idx) => (
                         <th key={ski.id} className={`py-2.5 px-3 font-bold ${ACCENT_CLASSES[idx]}`}>
                           {ski.nickname || `#${ski.id}`}

@@ -23,10 +23,10 @@ import {
   MapPin,
   BarChart3,
   GitBranch,
-  Plus,
 } from 'lucide-react';
 import { Ski, TestSession } from '../types';
 import { Card } from './Card';
+import { TodayPanel } from './TodayPanel';
 import { computeFleetAuthority, computeKickRanking, isGlideSession } from '../src/lib/analyticsEngine';
 import { useI18n } from '../src/lib/i18n';
 
@@ -36,7 +36,7 @@ interface DashboardProps {
   onSelectSki: (id: string) => void;
   onSelectSession: (id: string) => void;
   onOpenRaceLab: () => void;
-  onOpenNewTest: () => void;
+  onOpenNewTest: (skiIds?: string[]) => void;
   isDark?: boolean;
 }
 
@@ -51,8 +51,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
   onOpenNewTest,
   isDark = false,
 }) => {
-  const { lang } = useI18n();
-  const tx = (no: string, en: string) => (lang === 'no' ? no : en);
+  const { tx, term } = useI18n();
   const [activeSubTab, setActiveSubTab] = useState<DashTab>('authority');
   const [search, setSearch] = useState('');
   const [sortBy, setSortBy] = useState<'bayesianZ' | 'elo' | 'winRate' | 'totalTests'>('bayesianZ');
@@ -197,9 +196,9 @@ export const Dashboard: React.FC<DashboardProps> = ({
   // Winning Path Breakdown (Condition Band -> Grind -> Winning Skis)
   const winningPaths = useMemo(() => {
     const bands = [
-      { key: 'Deep Cold (≤ -10°C)', match: (t: number) => t <= -10 },
-      { key: 'Mid Winter (-9..-3°C)', match: (t: number) => t > -10 && t <= -3 },
-      { key: 'Zero & Wet (> -3°C)', match: (t: number) => t > -3 },
+      { key: tx('Kaldt (≤ -10 °C)', 'Deep Cold (≤ -10°C)'), match: (t: number) => t <= -10 },
+      { key: tx('Middels (-9 til -3 °C)', 'Mid Winter (-9..-3°C)'), match: (t: number) => t > -10 && t <= -3 },
+      { key: tx('Mildt og vått (> -3 °C)', 'Zero & Wet (> -3°C)'), match: (t: number) => t > -3 },
     ];
 
     return bands.map((band) => {
@@ -266,39 +265,33 @@ export const Dashboard: React.FC<DashboardProps> = ({
   const tabs: { id: DashTab; label: string; icon: React.ElementType }[] = [
     { id: 'authority', label: tx('Glid', 'Glide'), icon: Trophy },
     { id: 'kick', label: tx('Feste', 'Kick'), icon: Layers },
-    { id: 'thermal', label: 'Sweet Spots', icon: ThermometerSnowflake },
-    { id: 'venues', label: 'Venue Matrix', icon: MapPin },
-    { id: 'path', label: 'Winning Path', icon: GitBranch },
-    { id: 'coverage', label: 'Coverage', icon: BarChart3 },
+    { id: 'thermal', label: tx('Temperatur', 'Sweet Spots'), icon: ThermometerSnowflake },
+    { id: 'venues', label: tx('Steder', 'Venue Matrix'), icon: MapPin },
+    { id: 'path', label: tx('Vinnere', 'Winning Path'), icon: GitBranch },
+    { id: 'coverage', label: tx('Dekning', 'Coverage'), icon: BarChart3 },
   ];
 
   return (
     <div className="space-y-6">
-      {/* Header Row */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <TodayPanel skis={skis} sessions={sessions} onSelectSki={onSelectSki} onStartTest={onOpenNewTest} />
+
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2">
         <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight">
-            Fleet Telemetry Dashboard
-          </h1>
+          <h2 className="font-display text-xl sm:text-2xl font-extrabold tracking-tight">
+            {tx('Hele skiparken', 'Your whole ski park')}
+          </h2>
           <p className="text-sm text-[#475569] dark:text-[#94A3B8] mt-0.5">
-            Empirical Bayes Z-Score &amp; chronological Elo rankings across your tested ski park.
+            {tx('Rangering og mønstre fra alle testene dine.', 'Rankings and patterns from all your tests.')}
           </p>
         </div>
 
         <div className="flex items-center gap-2.5 shrink-0">
           <button
             type="button"
-            onClick={onOpenNewTest}
-            className="h-10 px-4 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-white dark:bg-[#111827] hover:border-[#0066FF]/50 dark:hover:border-[#00D2FF]/50 text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <Plus size={15} /> Log Test
-          </button>
-          <button
-            type="button"
             onClick={onOpenRaceLab}
             className="h-10 px-4 rounded-lg bg-[#0066FF] hover:bg-[#0052CC] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <Target size={15} /> 2027 Race Lab
+            <Target size={15} /> {tx('Rennlab', 'Race lab')}
           </button>
         </div>
       </div>
@@ -310,7 +303,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
           className="hover:border-[#0066FF]/40 dark:hover:border-[#00D2FF]/40"
         >
           <p className="text-xs font-medium text-[#475569] dark:text-[#94A3B8]">
-            #1 Fleet Authority
+            {tx('Beste par totalt', 'Best pair overall')}
           </p>
           <div className="mt-2 flex items-baseline justify-between gap-2">
             <span className="font-mono text-2xl font-bold tabular-nums text-[#0066FF] dark:text-[#00D2FF]">
@@ -324,39 +317,39 @@ export const Dashboard: React.FC<DashboardProps> = ({
           </div>
           <p className="mt-1.5 text-xs font-mono text-[#475569] dark:text-[#94A3B8] truncate">
             {leader
-              ? `Elo ${leader.elo} · ${leader.ski.grind || 'Base'} · ${leader.wins}W/${leader.totalTests}T`
-              : 'Log a test session to rank skis'}
+              ? tx(`Elo ${leader.elo} · ${leader.ski.grind || 'ukjent slip'} · ${leader.wins} seire på ${leader.totalTests} tester`, `Elo ${leader.elo} · ${leader.ski.grind || 'unknown grind'} · ${leader.wins} wins in ${leader.totalTests} tests`)
+              : tx('Logg en test for å rangere skiene', 'Log a test session to rank skis')}
           </p>
         </Card>
 
         <Card>
           <p className="text-xs font-medium text-[#475569] dark:text-[#94A3B8]">
-            Active Ski Park
+            {tx('Aktive par', 'Active pairs')}
           </p>
           <div className="mt-2 flex items-baseline justify-between gap-2">
             <span className="font-mono text-2xl font-bold tabular-nums">
               {skis.filter((s) => s.is_active).length}
             </span>
             <span className="text-xs font-mono text-[#475569] dark:text-[#94A3B8]">
-              {authority.length} tested
+              {authority.length} {tx('testet', 'tested')}
             </span>
           </div>
           <p className="mt-1.5 text-xs font-mono text-[#475569] dark:text-[#94A3B8]">
-            {skis.filter((s) => s.technique === 'Skate').length} Skate ·{' '}
-            {skis.filter((s) => s.technique === 'Classic').length} Classic
+            {skis.filter((s) => s.technique === 'Skate').length} {tx('skøyting ·', 'Skate ·')}{' '}
+            {skis.filter((s) => s.technique === 'Classic').length} {tx('klassisk', 'Classic')}
           </p>
         </Card>
 
         <Card>
           <p className="text-xs font-medium text-[#475569] dark:text-[#94A3B8]">
-            Logged Sessions
+            {tx('Tester', 'Tests')}
           </p>
           <div className="mt-2 flex items-baseline justify-between gap-2">
             <span className="font-mono text-2xl font-bold tabular-nums">
               {sessions.length}
             </span>
             <span className="text-xs font-mono text-[#475569] dark:text-[#94A3B8]">
-              {sessions.reduce((sum, s) => sum + s.results.length, 0)} runs
+              {sessions.reduce((sum, s) => sum + s.results.length, 0)} {tx('resultater', 'results')}
             </span>
           </div>
           <p className="mt-1.5 text-xs font-mono text-[#475569] dark:text-[#94A3B8]">
@@ -368,7 +361,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
         <Card>
           <p className="text-xs font-medium text-[#475569] dark:text-[#94A3B8]">
-            Thermal Envelope
+            {tx('Testet temperatur', 'Tested temperatures')}
           </p>
           <div className="mt-2 flex items-baseline justify-between gap-2">
             <span className="font-mono text-2xl font-bold tabular-nums">
@@ -378,7 +371,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
             </span>
           </div>
           <p className="mt-1.5 text-xs font-mono text-[#475569] dark:text-[#94A3B8]">
-            {thermalStats.venueCount} distinct venues tested
+            {thermalStats.venueCount} {tx('steder', 'venues')}
           </p>
         </Card>
       </div>
@@ -461,8 +454,11 @@ export const Dashboard: React.FC<DashboardProps> = ({
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
           <div className="xl:col-span-8">
             <Card
-              title="Fleet Authority Leaderboard"
-              subtitle="Empirical Bayes shrunken Z-Score (negative = faster than session average) & pairwise Elo"
+              title={tx('Rangering av skiparken', 'Ski ranking')}
+              subtitle={tx(
+              'Negativ Z betyr raskere enn snittet i testene. Få tester trekker verdien mot 0.',
+              'A negative Z means faster than the test average. Few tests pull it toward 0.'
+            )}
               noPadding
               action={
                 <div className="relative w-44 sm:w-56">
@@ -474,7 +470,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                     type="text"
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
-                    placeholder="Filter ski, grind, venue..."
+                    placeholder={tx('Søk ski, slip, sted ...', 'Filter ski, grind, venue...')}
                     className="w-full h-8 pl-8 pr-3 rounded-lg bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B] text-xs focus:outline-none focus:border-[#0066FF] dark:focus:border-[#00D2FF]"
                   />
                 </div>
@@ -482,7 +478,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
             >
               {filteredAuthority.length === 0 ? (
                 <div className="p-10 text-center text-sm text-[#475569] dark:text-[#94A3B8]">
-                  No tested skis match the current filter.
+                  {tx('Ingen testede ski passer søket.', 'No tested skis match the current filter.')}
                 </div>
               ) : (
                 <div className="overflow-x-auto">
@@ -490,14 +486,14 @@ export const Dashboard: React.FC<DashboardProps> = ({
                     <thead>
                       <tr className="border-b border-[#E2E8F0] dark:border-[#1E293B] bg-[#F7F9FC] dark:bg-[#161F30] text-[11px] font-mono uppercase tracking-wider text-[#475569] dark:text-[#94A3B8]">
                         <th className="py-3 px-4">#</th>
-                        <th className="py-3 px-4">Ski Pair &amp; Base</th>
+                        <th className="py-3 px-4">{tx('Skipar og slip', 'Pair and grind')}</th>
                         <th className="py-3 px-4">
                           <button
                             type="button"
                             onClick={() => toggleSort('bayesianZ')}
                             className="inline-flex items-center gap-1 hover:text-[#0E1726] dark:hover:text-[#F1F5F9] cursor-pointer"
                           >
-                            EB Z-Score <ArrowUpDown size={11} />
+                            {tx('Z-verdi ', 'Z-score ')}<ArrowUpDown size={11} />
                           </button>
                         </th>
                         <th className="py-3 px-4">
@@ -515,7 +511,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                             onClick={() => toggleSort('winRate')}
                             className="inline-flex items-center gap-1 hover:text-[#0E1726] dark:hover:text-[#F1F5F9] cursor-pointer"
                           >
-                            Win % <ArrowUpDown size={11} />
+                            {tx('Seier % ', 'Win % ')}<ArrowUpDown size={11} />
                           </button>
                         </th>
                         <th className="py-3 px-4">
@@ -524,10 +520,10 @@ export const Dashboard: React.FC<DashboardProps> = ({
                             onClick={() => toggleSort('totalTests')}
                             className="inline-flex items-center gap-1 hover:text-[#0E1726] dark:hover:text-[#F1F5F9] cursor-pointer"
                           >
-                            Tests <ArrowUpDown size={11} />
+                            {tx('Tester ', 'Tests ')}<ArrowUpDown size={11} />
                           </button>
                         </th>
-                        <th className="py-3 px-4">Sweet Spot</th>
+                        <th className="py-3 px-4">{tx('Best ved', 'Best at')}</th>
                         <th className="py-3 px-3" />
                       </tr>
                     </thead>
@@ -546,7 +542,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                               {m.name}
                             </div>
                             <div className="text-xs text-[#475569] dark:text-[#94A3B8] font-mono">
-                              {m.ski.brand} · {m.ski.grind || 'Base'} · {m.ski.construction}
+                              {m.ski.brand} · {m.ski.grind || tx('ukjent slip', 'unknown grind')} · {term(m.ski.construction)}
                             </div>
                           </td>
                           <td className="py-3 px-4 font-mono font-bold tabular-nums">
@@ -591,8 +587,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
           {/* Recent Sessions Feed */}
           <div className="xl:col-span-4">
             <Card
-              title="Recent Test Sessions"
-              subtitle="Click any session to inspect or print brief"
+              title={tx('Siste tester', 'Latest tests')}
+              subtitle={tx('Trykk på en test for å se, dele eller skrive ut', 'Tap a test to view, share or print it')}
               noPadding
             >
               <div className="divide-y divide-[#E2E8F0] dark:divide-[#1E293B] max-h-[540px] overflow-y-auto">
@@ -600,7 +596,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                   const winner = s.results.find((r) => r.rank === 1) || s.results[0];
                   const winnerLabel =
                     s.session_type === 'Product'
-                      ? winner?.product_name || 'Winner'
+                      ? winner?.product_name || tx('Vinner', 'Winner')
                       : winner?.ski_id
                       ? `#${winner.ski_id}`
                       : '—';
@@ -618,16 +614,16 @@ export const Dashboard: React.FC<DashboardProps> = ({
                         <div className="text-xs font-mono text-[#475569] dark:text-[#94A3B8] mt-0.5 tabular-nums">
                           {s.date} · {s.air_temp !== null ? `${s.air_temp}°C` : 'N/A'} ·{' '}
                           {s.session_type === 'Product'
-                            ? s.product_category || 'Product'
-                            : `${s.results.length} skis`}
+                            ? term(s.product_category || 'Product')
+                            : tx(`${s.results.length} par`, `${s.results.length} pairs`)}
                         </div>
                       </div>
                       <div className="text-right shrink-0">
                         <div className="font-mono text-xs font-bold text-[#059669] dark:text-[#10B981]">
-                          1st: {winnerLabel}
+                          {tx('Best: ', 'Best: ')}{winnerLabel}
                         </div>
                         <div className="text-[11px] text-[#94A3B8] font-mono">
-                          {s.track_state || s.snow_type}
+                          {term(s.track_state || s.snow_type)}
                         </div>
                       </div>
                     </button>
@@ -642,8 +638,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
       {activeSubTab === 'thermal' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <Card
-            title="Sweet Spot DNA (Ideal Temp vs. Elo)"
-            subtitle="Bubble size scales with total tested sessions — click any ski on leaderboard for full camber DNA"
+            title={tx('Beste temperatur for hvert par', 'Best temperature for each pair')}
+            subtitle={tx('Større boble betyr flere tester. Høyere opp er bedre.', 'A larger bubble means more tests. Higher is better.')}
           >
             <div className="h-80 w-full">
               <ResponsiveContainer width="100%" height="100%">
@@ -652,7 +648,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                   <XAxis
                     type="number"
                     dataKey="idealTemp"
-                    name="Ideal Temp"
+                    name={tx('Beste temperatur', 'Best temperature')}
                     unit="°C"
                     tick={{ fill: tickFill, fontSize: 11 }}
                     stroke={gridStroke}
@@ -665,7 +661,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                     tick={{ fill: tickFill, fontSize: 11 }}
                     stroke={gridStroke}
                   />
-                  <ZAxis type="number" dataKey="tests" range={[60, 260]} name="Tests" />
+                  <ZAxis type="number" dataKey="tests" range={[60, 260]} name={tx('Tester', 'Tests')} />
                   <Tooltip
                     contentStyle={tooltipStyle}
                     cursor={{ strokeDasharray: '3 3' }}
@@ -688,8 +684,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
           </Card>
 
           <Card
-            title="Thermal Bucket Volume & Leading Grind"
-            subtitle="Session count across 5°C alpine intervals with dominant winning grind"
+            title={tx('Tester og beste slip per temperatur', 'Tests and best grind by temperature')}
+            subtitle={tx('Antall tester i hvert intervall på 5 grader', 'Number of tests in each 5 degree interval')}
           >
             <div className="h-80 w-full">
               <ResponsiveContainer width="100%" height="100%">
@@ -708,8 +704,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
                   <Tooltip
                     contentStyle={tooltipStyle}
                     formatter={(val: any, _name: any, item: any) => [
-                      `${val} sessions (Top grind: ${item.payload.topGrind})`,
-                      'Volume',
+                      tx(`${val} tester (beste slip: ${item.payload.topGrind})`, `${val} tests (best grind: ${item.payload.topGrind})`),
+                      tx('Antall', 'Count'),
                     ]}
                   />
                   <Bar dataKey="sessions" radius={[6, 6, 0, 0]}>
@@ -741,15 +737,15 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
       {activeSubTab === 'venues' && (
         <Card
-          title="Venue Performance Matrix"
-          subtitle="Average finishing rank (lower is faster) for your top 8 skis across top tested venues"
+          title={tx('Resultat per sted', 'Result by venue')}
+          subtitle={tx('Snittplassering for de åtte beste parene. Lavere er bedre.', 'Average rank for your eight best pairs. Lower is better.')}
           noPadding
         >
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse min-w-[680px]">
               <thead>
                 <tr className="border-b border-[#E2E8F0] dark:border-[#1E293B] bg-[#F7F9FC] dark:bg-[#161F30] text-[11px] font-mono uppercase tracking-wider text-[#475569] dark:text-[#94A3B8]">
-                  <th className="py-3 px-4">Ski Pair</th>
+                  <th className="py-3 px-4">{tx('Skipar', 'Ski Pair')}</th>
                   {venueMatrix.venues.map((v) => (
                     <th key={v} className="py-3 px-4 text-center">
                       {v}
@@ -767,7 +763,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                     <td className="py-3 px-4">
                       <div className="font-bold">{metric.name}</div>
                       <div className="text-xs font-mono text-[#475569] dark:text-[#94A3B8]">
-                        {metric.ski.grind || 'Base'} · Elo {metric.elo}
+                        {metric.ski.grind || tx('ukjent slip', 'unknown grind')} · Elo {metric.elo}
                       </div>
                     </td>
                     {venueMatrix.venues.map((v) => {
@@ -812,15 +808,15 @@ export const Dashboard: React.FC<DashboardProps> = ({
             <Card
               key={wp.band}
               title={wp.band}
-              subtitle={`${wp.totalWins} recorded #1 test victories`}
+              subtitle={tx(`${wp.totalWins} testseire`, `${wp.totalWins} test wins`)}
             >
               <div className="space-y-5">
                 <div>
                   <p className="text-[11px] font-mono uppercase tracking-wider text-[#475569] dark:text-[#94A3B8] mb-2">
-                    Winning Stone Grinds
+                    {tx('Slip som vinner', 'Winning grinds')}
                   </p>
                   {wp.topGrinds.length === 0 ? (
-                    <p className="text-xs text-[#94A3B8]">No wins in this band yet.</p>
+                    <p className="text-xs text-[#94A3B8]">{tx('Ingen seire her ennå.', 'No wins in this band yet.')}</p>
                   ) : (
                     <div className="space-y-2">
                       {wp.topGrinds.map(([g, count]) => {
@@ -848,7 +844,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
                 <div>
                   <p className="text-[11px] font-mono uppercase tracking-wider text-[#475569] dark:text-[#94A3B8] mb-2">
-                    Dominant Pairs
+                    {tx('Par som vinner', 'Winning pairs')}
                   </p>
                   <div className="space-y-1.5">
                     {wp.topSkis.map(([skiId, count]) => (
@@ -860,7 +856,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                       >
                         <span className="font-bold">#{skiId}</span>
                         <span className="text-[#059669] dark:text-[#10B981] font-bold">
-                          {count} wins
+                          {count} {tx('seire', 'wins')}
                         </span>
                       </button>
                     ))}
@@ -874,16 +870,16 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
       {activeSubTab === 'coverage' && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <Card title="Snow Grain Testing Coverage" subtitle="Identify snow-crystal blind spots">
+          <Card title={tx('Snøtyper du har testet', 'Snow types you have tested')} subtitle={tx('Se hva du mangler tester på', 'See where you lack tests')}>
             <div className="space-y-3">
               {coverageBreakdown.grains.map(([g, count]) => {
                 const pct = Math.round((count / Math.max(1, sessions.length)) * 100);
                 return (
                   <div key={g} className="space-y-1">
                     <div className="flex justify-between text-xs font-mono">
-                      <span className="font-semibold">{g}</span>
+                      <span className="font-semibold">{term(g)}</span>
                       <span className="text-[#475569] dark:text-[#94A3B8] tabular-nums">
-                        {count} sessions ({pct}%)
+                        {count} {tx('tester (', 'tests (')}{pct}%)
                       </span>
                     </div>
                     <div className="h-2 rounded-full bg-[#E2E8F0] dark:bg-[#1E293B] overflow-hidden">
@@ -898,16 +894,16 @@ export const Dashboard: React.FC<DashboardProps> = ({
             </div>
           </Card>
 
-          <Card title="Track State Coverage" subtitle="Hard, glazed, soft, and wet base distribution">
+          <Card title={tx('Spor du har testet', 'Tracks you have tested')} subtitle={tx('Hardt, blankt, mykt og vått', 'Hard, glazed, soft and wet')}>
             <div className="space-y-3">
               {coverageBreakdown.tracks.map(([t, count]) => {
                 const pct = Math.round((count / Math.max(1, sessions.length)) * 100);
                 return (
                   <div key={t} className="space-y-1">
                     <div className="flex justify-between text-xs font-mono">
-                      <span className="font-semibold">{t}</span>
+                      <span className="font-semibold">{term(t)}</span>
                       <span className="text-[#475569] dark:text-[#94A3B8] tabular-nums">
-                        {count} sessions ({pct}%)
+                        {count} {tx('tester (', 'tests (')}{pct}%)
                       </span>
                     </div>
                     <div className="h-2 rounded-full bg-[#E2E8F0] dark:bg-[#1E293B] overflow-hidden">

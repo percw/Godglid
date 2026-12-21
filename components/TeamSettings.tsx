@@ -74,7 +74,7 @@ export const TeamSettings: React.FC<TeamSettingsProps> = ({
   onSignOutOrExit,
   onSignInFromDemo,
 }) => {
-  const { lang } = useI18n();
+  const { lang, tx } = useI18n();
   const [teamNameDraft, setTeamNameDraft] = useState(teamProfile?.name || '');
   const [copied, setCopied] = useState(false);
   const [copiedSheetUrl, setCopiedSheetUrl] = useState(false);
@@ -129,14 +129,14 @@ export const TeamSettings: React.FC<TeamSettingsProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight">
-            Team &amp; Backend Settings
+            {tx('Lag og innstillinger', 'Team and settings')}
           </h1>
           <p className="text-sm text-[#475569] dark:text-[#94A3B8] mt-0.5">
             {isSheetsMode
-              ? 'Bring-Your-Own Google Sheet backend active · Share your spreadsheet with teammates in Google Sheets.'
+              ? tx('Alt lagres i ditt eget Google-ark.', 'Everything is saved in your own Google Sheet.')
               : isFirebaseMode
-              ? 'Firebase Cloud team sync active · Or switch to your own Google Sheet anytime.'
-              : 'Instant Demo Sandbox · Sign in with Google to connect your own Google Sheet backend.'}
+              ? tx('Laget synkroniseres. Du kan når som helst bytte til ditt eget Google-ark.', 'Your team is synced. You can switch to your own Google Sheet anytime.')
+              : tx('Du ser på demoen. Logg inn med Google for å bruke ditt eget ark.', 'You are viewing the demo. Sign in with Google to use your own sheet.')}
           </p>
         </div>
 
@@ -147,7 +147,7 @@ export const TeamSettings: React.FC<TeamSettingsProps> = ({
               onClick={onSignInFromDemo}
               className="h-9 px-4 rounded-lg bg-[#059669] hover:bg-[#047857] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
             >
-              <FileSpreadsheet size={14} /> Connect Google Sheet
+              <FileSpreadsheet size={14} /> {tx('Koble til Google-ark', 'Connect Google Sheet')}
             </button>
           )}
           {backendMode !== 'demo' && (
@@ -156,7 +156,7 @@ export const TeamSettings: React.FC<TeamSettingsProps> = ({
               onClick={onOpenSheetSwitcher}
               className="h-9 px-3.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-white dark:bg-[#111827] hover:border-[#0066FF]/50 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
-              <Link2 size={14} /> {isSheetsMode ? 'Switch Google Sheet' : 'Connect Google Sheet'}
+              <Link2 size={14} /> {isSheetsMode ? tx('Bytt Google-ark', 'Switch Google Sheet') : tx('Koble til Google-ark', 'Connect Google Sheet')}
             </button>
           )}
           <button
@@ -164,14 +164,14 @@ export const TeamSettings: React.FC<TeamSettingsProps> = ({
             onClick={handleExportJson}
             className="h-9 px-3.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-white dark:bg-[#111827] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
           >
-            <FileJson size={14} /> JSON Backup
+            <FileJson size={14} /> {tx('Sikkerhetskopi', 'Backup')}
           </button>
           <button
             type="button"
             onClick={onSignOutOrExit}
             className="h-9 px-3.5 rounded-lg border border-red-500/30 text-red-600 dark:text-red-400 hover:bg-red-500/10 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
           >
-            <LogOut size={14} /> {backendMode === 'demo' ? 'Exit Demo' : 'Sign Out'}
+            <LogOut size={14} /> {backendMode === 'demo' ? tx('Avslutt demo', 'Exit Demo') : tx('Logg ut', 'Sign Out')}
           </button>
         </div>
       </div>
@@ -179,8 +179,8 @@ export const TeamSettings: React.FC<TeamSettingsProps> = ({
       {/* Connected Google Sheet Backend Panel */}
       {isSheetsMode && sheetsMeta && (
         <Card
-          title="Connected Google Sheet Backend"
-          subtitle="All skis, sessions, athletes, and wax box entries read & write directly to your spreadsheet"
+          title={tx('Google-arket ditt', 'Your Google Sheet')}
+          subtitle={tx('Ski, tester, utøvere og smøreskrin lagres her', 'Skis, tests, athletes and wax box are saved here')}
         >
           <div className="space-y-4">
             <div className="p-4 rounded-xl bg-[#059669]/5 dark:bg-[#10B981]/10 border border-[#059669]/30 flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -190,8 +190,8 @@ export const TeamSettings: React.FC<TeamSettingsProps> = ({
                   <span className="truncate">{sheetsMeta.title}</span>
                 </div>
                 <div className="text-xs font-mono text-[#475569] dark:text-[#94A3B8] truncate">
-                  Sheet ID: {sheetsMeta.spreadsheetId}
-                  {sheetsMeta.lastSyncedAt ? ` · Synced ${sheetsMeta.lastSyncedAt}` : ''}
+                  {tx('Ark-ID: ', 'Sheet ID: ')}{sheetsMeta.spreadsheetId}
+                  {sheetsMeta.lastSyncedAt ? tx(` · Synkronisert ${sheetsMeta.lastSyncedAt}`, ` · Synced ${sheetsMeta.lastSyncedAt}`) : ''}
                 </div>
               </div>
 
@@ -203,7 +203,7 @@ export const TeamSettings: React.FC<TeamSettingsProps> = ({
                   className="h-9 px-3.5 rounded-lg bg-[#059669] hover:bg-[#047857] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
                 >
                   <RefreshCw size={14} className={isRefreshingSheet ? 'animate-spin' : ''} />
-                  Pull Latest
+                  {tx('Hent siste', 'Get latest')}
                 </button>
                 <button
                   type="button"
@@ -226,7 +226,7 @@ export const TeamSettings: React.FC<TeamSettingsProps> = ({
                   rel="noopener noreferrer"
                   className="h-9 px-3.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-white dark:bg-[#111827] hover:border-[#0066FF]/50 text-xs font-semibold inline-flex items-center gap-1.5"
                 >
-                  Open Sheet <ExternalLink size={13} />
+                  {tx('Åpne arket ', 'Open Sheet ')}<ExternalLink size={13} />
                 </a>
               </div>
             </div>
@@ -243,14 +243,14 @@ export const TeamSettings: React.FC<TeamSettingsProps> = ({
       {/* Team Identity & Optional Firebase Invite Code */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <div className={isFirebaseMode ? 'lg:col-span-7' : 'lg:col-span-12'}>
-          <Card title="Team Identity">
+          <Card title={tx('Lagnavn', 'Team name')}>
             <div className="space-y-4">
               <div className="flex gap-2">
                 <input
                   type="text"
                   value={teamNameDraft}
                   onChange={(e) => setTeamNameDraft(e.target.value)}
-                  placeholder="Team name..."
+                  placeholder={tx('Navn på laget ...', 'Team name...')}
                   className="flex-1 h-10 px-3 rounded-lg bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B] text-sm font-semibold"
                 />
                 <button
@@ -258,7 +258,7 @@ export const TeamSettings: React.FC<TeamSettingsProps> = ({
                   onClick={() => teamNameDraft.trim() && onUpdateTeamName(teamNameDraft.trim())}
                   className="h-10 px-4 rounded-lg bg-[#0E1726] dark:bg-[#00D2FF] text-white dark:text-[#0B0F17] text-xs font-bold cursor-pointer"
                 >
-                  Save Name
+                  {tx('Lagre navnet', 'Save Name')}
                 </button>
               </div>
 
@@ -266,7 +266,7 @@ export const TeamSettings: React.FC<TeamSettingsProps> = ({
                 <div className="p-4 rounded-xl bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div>
                     <div className="text-[11px] font-mono uppercase tracking-wider text-[#475569] dark:text-[#94A3B8]">
-                      Firebase Team Invite Code
+                      {tx('Invitasjonskode', 'Invite code')}
                     </div>
                     <div className="font-mono text-2xl font-extrabold tracking-[0.2em] text-[#0066FF] dark:text-[#00D2FF] mt-0.5">
                       {teamProfile?.inviteCode || '—'}
@@ -281,11 +281,11 @@ export const TeamSettings: React.FC<TeamSettingsProps> = ({
                     >
                       {copied ? (
                         <>
-                          <Check size={14} className="text-[#059669]" /> Copied
+                          <Check size={14} className="text-[#059669]" /> {tx('Kopiert', 'Copied')}
                         </>
                       ) : (
                         <>
-                          <Copy size={14} /> Copy Code
+                          <Copy size={14} /> {tx('Kopier koden', 'Copy Code')}
                         </>
                       )}
                     </button>
@@ -303,7 +303,7 @@ export const TeamSettings: React.FC<TeamSettingsProps> = ({
                         }}
                         className="h-9 px-3 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-white dark:bg-[#111827] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
                       >
-                        <RefreshCw size={14} className={regenerating ? 'animate-spin' : ''} /> Rotate
+                        <RefreshCw size={14} className={regenerating ? 'animate-spin' : ''} /> {tx('Lag ny kode', 'New code')}
                       </button>
                     )}
                   </div>
@@ -316,8 +316,8 @@ export const TeamSettings: React.FC<TeamSettingsProps> = ({
         {isFirebaseMode && (
           <div className="lg:col-span-5">
             <Card
-              title="Connected Technicians"
-              subtitle={`${members.length} synced Firebase accounts`}
+              title={tx('Med på laget', 'Team members')}
+              subtitle={tx(`${members.length} kontoer`, `${members.length} accounts`)}
             >
               <div className="space-y-2">
                 {members.map((m) => (
@@ -344,7 +344,7 @@ export const TeamSettings: React.FC<TeamSettingsProps> = ({
       {/* Athletes, Testers, Wax Inventory */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Athletes */}
-        <Card title="Athlete Roster" subtitle="Owners of ski parks">
+        <Card title={tx('Utøvere', 'Athletes')} subtitle={tx('De som eier skiene', 'The people who own the skis')}>
           <div className="space-y-3">
             <div className="flex gap-2">
               <input
@@ -364,7 +364,7 @@ export const TeamSettings: React.FC<TeamSettingsProps> = ({
                     setNewAthlete('');
                   }
                 }}
-                placeholder="Add athlete..."
+                placeholder={tx('Legg til utøver ...', 'Add athlete...')}
                 className="flex-1 h-9 px-3 rounded-lg bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B] text-xs"
               />
               <button
@@ -408,14 +408,14 @@ export const TeamSettings: React.FC<TeamSettingsProps> = ({
         </Card>
 
         {/* Testers */}
-        <Card title="Tester Pool" subtitle="Quick-fill names in Field Mode">
+        <Card title={tx('Testere', 'Testers')} subtitle={tx('Navn du kan velge når du tester', 'Names to choose when testing')}>
           <div className="space-y-3">
             <div className="flex gap-2">
               <input
                 type="text"
                 value={newTester}
                 onChange={(e) => setNewTester(e.target.value)}
-                placeholder="Add tester..."
+                placeholder={tx('Legg til tester ...', 'Add tester...')}
                 className="flex-1 h-9 px-3 rounded-lg bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B] text-xs"
               />
               <button
@@ -456,14 +456,14 @@ export const TeamSettings: React.FC<TeamSettingsProps> = ({
         </Card>
 
         {/* Wax Box Inventory */}
-        <Card title="Wax Box Inventory" subtitle="Synced quick-pick products">
+        <Card title={tx('Smøreskrin', 'Wax box')} subtitle={tx('Produkter du raskt kan velge i tester', 'Products to pick quickly in tests')}>
           <div className="space-y-3">
             <div className="flex gap-2">
               <input
                 type="text"
                 value={newWax}
                 onChange={(e) => setNewWax(e.target.value)}
-                placeholder="f.eks. Glider middels"
+                placeholder={tx('f.eks. Glider middels', 'e.g. Medium glide wax')}
                 className="flex-1 h-9 px-3 rounded-lg bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B] text-xs"
               />
               <button

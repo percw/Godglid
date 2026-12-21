@@ -49,7 +49,7 @@ export const BlindTestRunner: React.FC<BlindTestRunnerProps> = ({
   onOpenQrScan,
   onCommitBlindResults,
 }) => {
-  const { lang, t } = useI18n();
+  const { lang, t, tx, term } = useI18n();
   const [targetType, setTargetType] = useState<'Fleet' | 'Product'>('Fleet');
   const [phase, setPhase] = useState<'setup' | 'blind' | 'revealed'>('setup');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -196,10 +196,8 @@ export const BlindTestRunner: React.FC<BlindTestRunnerProps> = ({
         is_race_pair: item.rank === 1,
       }));
 
-      const summaryNote = `Blind ${targetType} Test (${runs.length} run${
-        runs.length > 1 ? 's' : ''
-      }): ${aggregatedStandings
-        .map((s) => `${s.entry.code}=${s.entry.label} (+${s.normalizedDiff}cm)`)
+      const summaryNote = `${tx('Blindtest', 'Blind test')} (${runs.length} ${tx('drag', 'runs')}): ${aggregatedStandings
+        .map((s) => `${s.entry.code} = ${s.entry.label} (+${s.normalizedDiff} cm)`)
         .join(', ')}`;
 
       await onCommitBlindResults({
@@ -313,7 +311,7 @@ export const BlindTestRunner: React.FC<BlindTestRunnerProps> = ({
                         {s.nickname || s.brand}
                       </div>
                       <div className="text-[10px] font-mono text-[#64748B] truncate">
-                        {s.grind || 'Base'} · {s.technique}
+                        {s.grind || tx('ukjent slip', 'unknown grind')} · {term(s.technique)}
                       </div>
                     </button>
                   );
@@ -476,7 +474,7 @@ export const BlindTestRunner: React.FC<BlindTestRunnerProps> = ({
                         : 'border-[#E2E8F0] dark:border-[#1E293B] text-[#64748B]'
                     }`}
                   >
-                    0 cm (WIN)
+                    {tx('0 cm (best)', '0 cm (best)')}
                   </button>
                 </div>
 
@@ -594,12 +592,12 @@ export const BlindTestRunner: React.FC<BlindTestRunnerProps> = ({
               <div>
                 <div className="flex items-center gap-2">
                   <span className="font-mono text-xs px-2 py-0.5 rounded bg-[#0E1726] dark:bg-[#00D2FF] text-white dark:text-[#0B0F17] font-bold">
-                    Code {item.entry.code}
+                    {tx('Kode ', 'Code ')}{item.entry.code}
                   </span>
                   <span className="font-bold text-sm">{item.entry.label}</span>
                 </div>
                 <div className="text-xs font-mono text-[#475569] dark:text-[#94A3B8] mt-0.5">
-                  {item.entry.sublabel} · Runs: [{item.runDiffs.map((d) => `+${d}`).join(', ')}] · Feel{' '}
+                  {item.entry.sublabel} {tx('· Drag: [', '· Runs: [')}{item.runDiffs.map((d) => `+${d}`).join(', ')}{tx('] · Følelse', '] · Feel')}{' '}
                   {item.feeling}/10
                 </div>
               </div>
@@ -607,7 +605,7 @@ export const BlindTestRunner: React.FC<BlindTestRunnerProps> = ({
 
             <div className="font-mono text-lg font-extrabold tabular-nums">
               {item.normalizedDiff === 0 ? (
-                <span className="text-[#059669] dark:text-[#10B981]">WIN (0 cm)</span>
+                <span className="text-[#059669] dark:text-[#10B981]">{tx('Best (0 cm)', 'Best (0 cm)')}</span>
               ) : (
                 <span>+{item.normalizedDiff} cm</span>
               )}

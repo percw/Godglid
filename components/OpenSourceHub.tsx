@@ -54,7 +54,7 @@ export const OpenSourceHub: React.FC<OpenSourceHubProps> = ({
   onClose,
   onOpenAiBridge,
 }) => {
-  const { lang } = useI18n();
+  const { lang, tx } = useI18n();
   const [preferredAi, setPreferredAi] = useState<AiProviderId>(() => getPreferredAiProvider());
   const [copiedCmd, setCopiedCmd] = useState(false);
 
@@ -300,7 +300,7 @@ npm run build   # Deploy dist/ to GitHub Pages, Netlify, or Vercel`;
               type="button"
               onClick={onClose}
               className="h-9 w-9 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] flex items-center justify-center text-[#94A3B8] hover:text-[#0E1726] dark:hover:text-[#F1F5F9] cursor-pointer"
-              aria-label="Close Open Source Hub"
+              aria-label={tx('Lukk', 'Close')}
             >
               <X size={18} />
             </button>

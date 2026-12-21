@@ -39,7 +39,7 @@ export const PublishCommunityModal: React.FC<PublishCommunityModalProps> = ({
   onPublished,
   onRequireSignIn,
 }) => {
-  const { lang } = useI18n();
+  const { lang, tx, term } = useI18n();
   const savedIdentity = useMemo(() => getSavedCommunityIdentity(), []);
 
   const validSessions = useMemo(
@@ -135,7 +135,7 @@ export const PublishCommunityModal: React.FC<PublishCommunityModalProps> = ({
             type="button"
             onClick={onClose}
             className="h-9 w-9 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] flex items-center justify-center text-[#94A3B8] hover:text-[#0E1726] dark:hover:text-[#F1F5F9] cursor-pointer"
-            aria-label="Close"
+            aria-label={tx('Lukk', 'Close')}
           >
             <X size={18} />
           </button>
@@ -170,8 +170,8 @@ export const PublishCommunityModal: React.FC<PublishCommunityModalProps> = ({
                       <option key={s.id} value={s.id}>
                         {s.date} · {s.location} ·{' '}
                         {s.session_type === 'Product'
-                          ? `${s.product_category || 'Product'} (${s.results.length})`
-                          : `${s.protocol || 'Glide'} (${s.results.length} pairs)`}
+                          ? tx(`${term(s.product_category || 'Product')} (${s.results.length})`, `${s.product_category || 'Product'} (${s.results.length})`)
+                          : tx(`${term(s.protocol || 'Glide')} (${s.results.length} par)`, `${s.protocol || 'Glide'} (${s.results.length} pairs)`)}
                         {s.air_temp !== null ? ` · ${s.air_temp}°C` : ''}
                       </option>
                     ))}
@@ -257,10 +257,10 @@ export const PublishCommunityModal: React.FC<PublishCommunityModalProps> = ({
 
                     <div className="text-xs font-mono text-[#0E1726] dark:text-[#F1F5F9] space-y-1">
                       <div>
-                        <strong>{preview.location}</strong> · {preview.date} · {preview.technique}
+                        <strong>{preview.location}</strong> · {preview.date} · {term(preview.technique)}
                       </div>
                       <div className="text-[#475569] dark:text-[#94A3B8] tabular-nums">
-                        Air {preview.airTemp ?? '—'}°C · Snow {preview.snowTemp ?? '—'}°C ·{' '}
+                        {tx('Luft ', 'Air ')}{preview.airTemp ?? '—'}{tx('°C · Snø ', '°C · Snow ')}{preview.snowTemp ?? '—'}°C ·{' '}
                         {preview.humidity ?? '—'}% RH · {preview.snowType}
                         {preview.trackState ? ` · ${preview.trackState}` : ''}
                       </div>

@@ -63,7 +63,7 @@ export const RaceLab2027: React.FC<RaceLab2027Props> = ({
   onPackTopSkisToBag,
   presetConditions,
 }) => {
-  const { lang, t } = useI18n();
+  const { lang, t, tx, term } = useI18n();
   const [aiBriefOpen, setAiBriefOpen] = useState(false);
   const [params, setParams] = useState<RacePredictionParams>({
     venuePresetId: 'falun-2027',
@@ -94,8 +94,9 @@ export const RaceLab2027: React.FC<RaceLab2027Props> = ({
     () => ({
       ...params,
       athleteId: selectedAthleteId,
+      lang,
     }),
-    [params, selectedAthleteId]
+    [params, selectedAthleteId, lang]
   );
 
   const activePreset = useMemo(
@@ -140,7 +141,7 @@ export const RaceLab2027: React.FC<RaceLab2027Props> = ({
       })
       .catch((err) => {
         if (!cancelled) {
-          setForecastError(err instanceof Error ? err.message : 'Forecast unavailable offline.');
+          setForecastError(err instanceof Error ? err.message : tx('Får ikke hentet varselet uten nett.', 'Forecast unavailable offline.'));
         }
       })
       .finally(() => {
@@ -212,7 +213,7 @@ export const RaceLab2027: React.FC<RaceLab2027Props> = ({
       ? lang === 'no'
         ? 'Alle utøvere'
         : 'All Athletes'
-      : athletes.find((a) => a.id === selectedAthleteId)?.name || 'Selected Athlete';
+      : athletes.find((a) => a.id === selectedAthleteId)?.name || tx('Valgt utøver', 'Selected Athlete');
 
   const activeForecastDay = forecast?.days[selectedDayIdx] || forecast?.days[0] || null;
 
@@ -334,7 +335,7 @@ export const RaceLab2027: React.FC<RaceLab2027Props> = ({
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
             <span className="font-bold text-[#0E1726] dark:text-[#F1F5F9] inline-flex items-center gap-1.5">
               <Mountain size={14} className="text-[#0066FF] dark:text-[#00D2FF]" />
-              {activePreset.name} ({activePreset.country})
+              {activePreset.name} ({activePreset.country[lang]})
             </span>
             <span className="text-[#94A3B8]">·</span>
             <span className="font-mono text-[#475569] dark:text-[#94A3B8]">
@@ -344,12 +345,12 @@ export const RaceLab2027: React.FC<RaceLab2027Props> = ({
               <>
                 <span className="text-[#94A3B8]">·</span>
                 <span className="font-semibold text-[#0066FF] dark:text-[#00D2FF]">
-                  {activePreset.eventTag}
+                  {activePreset.eventTag[lang]}
                 </span>
               </>
             )}
           </div>
-          <p className="text-[#475569] dark:text-[#94A3B8]">{activePreset.climateSummary}</p>
+          <p className="text-[#475569] dark:text-[#94A3B8]">{activePreset.climateSummary[lang]}</p>
         </div>
 
         {/* Live Hourly Open-Meteo Venue Forecast Strip */}
@@ -365,7 +366,7 @@ export const RaceLab2027: React.FC<RaceLab2027Props> = ({
                     </span>
                     {forecast?.fromCache && (
                       <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#F7F9FC] dark:bg-[#161F30] text-[#64748B]">
-                        cached
+                        {tx('lagret', 'saved')}
                       </span>
                     )}
                   </div>
@@ -428,7 +429,7 @@ export const RaceLab2027: React.FC<RaceLab2027Props> = ({
                         </span>
                       </div>
                       <div className="text-[10px] font-mono text-[#475569] dark:text-[#94A3B8] mt-1">
-                        Snø {slot.estimatedSnowTemp}° · {slot.humidity}% RH
+                        {tx('Snø ', 'Snow ')}{slot.estimatedSnowTemp}° · {slot.humidity}{tx('% fukt', '% RH')}
                       </div>
                       <div className="flex items-center justify-between text-[10px] text-[#64748B] mt-1">
                         <span className="truncate">{slot.derivedTrack}</span>
@@ -438,7 +439,7 @@ export const RaceLab2027: React.FC<RaceLab2027Props> = ({
                       </div>
                       {slot.snowfallCm > 0 && (
                         <div className="text-[10px] font-mono font-bold text-[#059669] dark:text-[#10B981] mt-0.5">
-                          +{slot.snowfallCm} cm snow
+                          +{slot.snowfallCm} {tx('cm snø', 'cm snow')}
                         </div>
                       )}
                     </button>
@@ -454,12 +455,12 @@ export const RaceLab2027: React.FC<RaceLab2027Props> = ({
       <div className="no-print grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Left: Conditions & Model Controls */}
         <div className="lg:col-span-4 space-y-4">
-          <Card title="Forecast &amp; Snow Physics" subtitle="Tune race-morning conditions">
+          <Card title={tx('Føret på renndagen', 'Race day conditions')} subtitle={tx('Still inn det du venter', 'Set what you expect')}>
             <div className="space-y-5">
               {/* Target Mode Switch */}
               <div>
                 <label className="block text-xs font-semibold text-[#475569] dark:text-[#94A3B8] mb-1.5">
-                  Prediction Target
+                  {tx('Hva vil du finne?', 'What do you want to find?')}
                 </label>
                 <div className="grid grid-cols-3 gap-1 p-1 rounded-lg bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B]">
                   {(['Ski', 'Grind', 'Product'] as const).map((t) => (
@@ -473,7 +474,7 @@ export const RaceLab2027: React.FC<RaceLab2027Props> = ({
                           : 'text-[#475569] dark:text-[#94A3B8]'
                       }`}
                     >
-                      {t === 'Ski' ? 'Ski Pair' : t === 'Grind' ? 'Grind' : 'Wax / Prod'}
+                      {t === 'Ski' ? tx('Skipar', 'Ski Pair') : t === 'Grind' ? tx('Slip', 'Grind') : tx('Smøring', 'Wax')}
                     </button>
                   ))}
                 </div>
@@ -482,7 +483,7 @@ export const RaceLab2027: React.FC<RaceLab2027Props> = ({
               {params.target === 'Product' && (
                 <div>
                   <label className="block text-xs font-semibold text-[#475569] dark:text-[#94A3B8] mb-1.5">
-                    Product Category
+                    {tx('Produkttype', 'Product type')}
                   </label>
                   <div className="grid grid-cols-4 gap-1">
                     {(['All', 'Paraffin', 'Topping', 'Structure'] as const).map((cat) => (
@@ -496,7 +497,7 @@ export const RaceLab2027: React.FC<RaceLab2027Props> = ({
                             : 'border-[#E2E8F0] dark:border-[#1E293B] text-[#475569] dark:text-[#94A3B8]'
                         }`}
                       >
-                        {cat}
+                        {term(cat)}
                       </button>
                     ))}
                   </div>
@@ -506,20 +507,20 @@ export const RaceLab2027: React.FC<RaceLab2027Props> = ({
               {params.venuePresetId === 'custom' && (
                 <div>
                   <label className="block text-xs font-semibold text-[#475569] dark:text-[#94A3B8] mb-1.5">
-                    Custom Venue Name (Optional Boost)
+                    {tx('Eget sted (valgfritt)', 'Your venue (optional)')}
                   </label>
                   <input
                     type="text"
                     value={params.customVenue}
                     onChange={(e) => setParams((p) => ({ ...p, customVenue: e.target.value }))}
-                    placeholder="f.eks. klubbens stadion"
+                    placeholder={tx('f.eks. klubbens stadion', 'e.g. your club stadium')}
                     className="w-full h-9 px-3 rounded-lg bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B] text-xs"
                   />
                 </div>
               )}
 
               <RangeSlider
-                label="Air Temperature"
+                label={tx('Lufttemperatur', 'Air Temperature')}
                 min={-25}
                 max={8}
                 step={0.5}
@@ -529,7 +530,7 @@ export const RaceLab2027: React.FC<RaceLab2027Props> = ({
               />
 
               <RangeSlider
-                label="Snow Temperature"
+                label={tx('Snøtemperatur', 'Snow Temperature')}
                 min={-25}
                 max={2}
                 step={0.5}
@@ -539,7 +540,7 @@ export const RaceLab2027: React.FC<RaceLab2027Props> = ({
               />
 
               <RangeSlider
-                label="Relative Humidity"
+                label={tx('Luftfuktighet', 'Relative Humidity')}
                 min={25}
                 max={100}
                 step={1}
@@ -551,7 +552,7 @@ export const RaceLab2027: React.FC<RaceLab2027Props> = ({
               {/* Snow Grain */}
               <div>
                 <label className="block text-xs font-semibold text-[#475569] dark:text-[#94A3B8] mb-1.5">
-                  Snow Grain Crystal
+                  {tx('Snøtype', 'Snow type')}
                 </label>
                 <div className="grid grid-cols-4 gap-1">
                   {(['New', 'Fine', 'Coarse', 'Faceted'] as const).map((g) => (
@@ -565,7 +566,7 @@ export const RaceLab2027: React.FC<RaceLab2027Props> = ({
                           : 'bg-[#F7F9FC] dark:bg-[#161F30] border-[#E2E8F0] dark:border-[#1E293B] text-[#475569] dark:text-[#94A3B8]'
                       }`}
                     >
-                      {g}
+                      {term(g)}
                     </button>
                   ))}
                 </div>
@@ -574,7 +575,7 @@ export const RaceLab2027: React.FC<RaceLab2027Props> = ({
               {/* Track State */}
               <div>
                 <label className="block text-xs font-semibold text-[#475569] dark:text-[#94A3B8] mb-1.5">
-                  Track Surface State
+                  {tx('Spor', 'Track')}
                 </label>
                 <div className="grid grid-cols-5 gap-1">
                   {(['Hard', 'Glazed', 'Soft', 'Wet', 'Powder'] as const).map((tr) => (
@@ -588,7 +589,7 @@ export const RaceLab2027: React.FC<RaceLab2027Props> = ({
                           : 'bg-[#F7F9FC] dark:bg-[#161F30] border-[#E2E8F0] dark:border-[#1E293B] text-[#475569] dark:text-[#94A3B8]'
                       }`}
                     >
-                      {tr}
+                      {term(tr)}
                     </button>
                   ))}
                 </div>
@@ -600,7 +601,7 @@ export const RaceLab2027: React.FC<RaceLab2027Props> = ({
                   <>
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-semibold text-[#475569] dark:text-[#94A3B8]">
-                        Technique Filter
+                        {tx('Teknikk', 'Technique')}
                       </span>
                       <div className="flex gap-1.5">
                         {(['Skate', 'Classic'] as const).map((tech) => {
@@ -626,7 +627,7 @@ export const RaceLab2027: React.FC<RaceLab2027Props> = ({
                                   : 'border-[#E2E8F0] dark:border-[#1E293B] text-[#475569] dark:text-[#94A3B8]'
                               }`}
                             >
-                              {tech}
+                              {term(tech)}
                             </button>
                           );
                         })}
@@ -659,7 +660,7 @@ export const RaceLab2027: React.FC<RaceLab2027Props> = ({
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="block text-[11px] font-semibold text-[#475569] dark:text-[#94A3B8] mb-1">
-                      Min Matched Tests
+                      {tx('Minst antall tester', 'Minimum tests')}
                     </label>
                     <select
                       value={params.minTests}
@@ -670,14 +671,14 @@ export const RaceLab2027: React.FC<RaceLab2027Props> = ({
                     >
                       {[1, 2, 3, 4, 5].map((n) => (
                         <option key={n} value={n}>
-                          ≥ {n} session{n > 1 ? 's' : ''}
+                          {tx(`Minst ${n}`, `At least ${n}`)}
                         </option>
                       ))}
                     </select>
                   </div>
                   <div>
                     <label className="block text-[11px] font-semibold text-[#475569] dark:text-[#94A3B8] mb-1">
-                      Recency Half-Life
+                      {tx('Vekt på nye tester', 'Weight on recent tests')}
                     </label>
                     <select
                       value={params.recencyHalfLifeDays}
@@ -686,10 +687,10 @@ export const RaceLab2027: React.FC<RaceLab2027Props> = ({
                       }
                       className="w-full h-9 px-2.5 rounded-lg bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B] text-xs font-mono"
                     >
-                      <option value={90}>90d (Current Form)</option>
-                      <option value={180}>180d (Season)</option>
-                      <option value={365}>365d (Balanced)</option>
-                      <option value={730}>730d (Multi-Year)</option>
+                      <option value={90}>{tx('Halvert etter 90 dager', 'Halved after 90 days')}</option>
+                      <option value={180}>{tx('Halvert etter 180 dager', 'Halved after 180 days')}</option>
+                      <option value={365}>{tx('Halvert etter ett år', 'Halved after one year')}</option>
+                      <option value={730}>{tx('Halvert etter to år', 'Halved after two years')}</option>
                     </select>
                   </div>
                 </div>
@@ -705,12 +706,13 @@ export const RaceLab2027: React.FC<RaceLab2027Props> = ({
               <div className="py-12 text-center space-y-3">
                 <Sliders size={28} className="mx-auto text-[#94A3B8]" />
                 <h3 className="font-display text-lg font-bold">
-                  No Matched {params.target} Candidates
+                  {tx('Ingen tester på likt føre', 'No tests in similar conditions')}
                 </h3>
                 <p className="text-sm text-[#475569] dark:text-[#94A3B8] max-w-md mx-auto">
-                  Lower the minimum matched test count, broaden the temperature window, or log a{' '}
-                  {params.target === 'Product' ? 'Product Wax/Topping' : 'Fleet Glide'} session in
-                  similar conditions.
+                  {tx(
+                    'Velg færre tester som krav, eller logg en test på føre som ligner.',
+                    'Require fewer tests, or log a test in similar conditions.'
+                  )}
                 </p>
               </div>
             </Card>
@@ -721,7 +723,8 @@ export const RaceLab2027: React.FC<RaceLab2027Props> = ({
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                   <div className="space-y-1">
                     <p className="text-xs font-mono uppercase tracking-[0.14em] text-[#0066FF] dark:text-[#00D2FF] font-bold">
-                      #1 Race Call · {activePreset.name.split('—')[0].trim()} · {params.airTemp}°C Air / {params.snowTemp}°C Snow
+                      {tx('Førstevalg', 'First choice')} · {activePreset.name.split('—')[0].trim()} · {tx('luft', 'air')}{' '}
+                      {params.airTemp} °C · {tx('snø', 'snow')} {params.snowTemp} °C
                     </p>
                     <h2 className="font-display text-3xl font-extrabold tracking-tight">
                       {topResult.title}
@@ -734,7 +737,7 @@ export const RaceLab2027: React.FC<RaceLab2027Props> = ({
                   <div className="flex items-center gap-4 shrink-0">
                     <div className="text-right">
                       <div className="text-[11px] font-mono uppercase text-[#475569] dark:text-[#94A3B8]">
-                        Fit Index
+                        {tx('Treff', 'Match')}
                       </div>
                       <div className="font-mono text-4xl font-extrabold tabular-nums text-[#0066FF] dark:text-[#00D2FF]">
                         {topResult.compositeScore}
@@ -748,7 +751,7 @@ export const RaceLab2027: React.FC<RaceLab2027Props> = ({
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 border-t border-[#E2E8F0] dark:border-[#1E293B]">
                   <div>
                     <div className="text-[11px] font-mono text-[#475569] dark:text-[#94A3B8]">
-                      EB Z-Score
+                      {tx('Z-verdi', 'Z-score')}
                     </div>
                     <div className="font-mono text-lg font-bold tabular-nums text-[#059669] dark:text-[#10B981]">
                       {topResult.bayesianZ > 0 ? '+' : ''}
@@ -757,13 +760,13 @@ export const RaceLab2027: React.FC<RaceLab2027Props> = ({
                   </div>
                   <div>
                     <div className="text-[11px] font-mono text-[#475569] dark:text-[#94A3B8]">
-                      Pairwise Elo
+                      {tx('Elo', 'Elo')}
                     </div>
                     <div className="font-mono text-lg font-bold tabular-nums">{topResult.elo}</div>
                   </div>
                   <div>
                     <div className="text-[11px] font-mono text-[#475569] dark:text-[#94A3B8]">
-                      Condition Match
+                      {tx('Likt føre', 'Similar conditions')}
                     </div>
                     <div className="font-mono text-lg font-bold tabular-nums">
                       {topResult.avgConditionMatchPct}%
@@ -771,7 +774,7 @@ export const RaceLab2027: React.FC<RaceLab2027Props> = ({
                   </div>
                   <div>
                     <div className="text-[11px] font-mono text-[#475569] dark:text-[#94A3B8]">
-                      Confidence ({topResult.sampleCount} tests)
+                      {tx('Sikkerhet (', 'Confidence (')}{topResult.sampleCount} {tx('tester)', 'tests)')}
                     </div>
                     <div className="mt-1 flex items-center gap-2">
                       <div className="flex-1 h-2 rounded-full bg-[#E2E8F0] dark:bg-[#1E293B] overflow-hidden">
@@ -819,7 +822,7 @@ export const RaceLab2027: React.FC<RaceLab2027Props> = ({
                 {topResult.ski && (
                   <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#E2E8F0] dark:border-[#1E293B] text-xs font-mono text-[#475569] dark:text-[#94A3B8]">
                     <span>
-                      Camber DNA: FA {topResult.ski.fa ?? '—'} · HR{' '}
+                      {tx('Spenn: FA ', 'Camber: FA ')}{topResult.ski.fa ?? '—'} · HR{' '}
                       {topResult.ski.hr ? `${topResult.ski.hr.toFixed(1)}mm` : '—'} · P1{' '}
                       {topResult.ski.p1 ?? '—'} · P2 {topResult.ski.p2 ?? '—'}
                     </span>
@@ -828,7 +831,7 @@ export const RaceLab2027: React.FC<RaceLab2027Props> = ({
                       onClick={() => onSelectSki(topResult.ski!.id)}
                       className="text-[#0066FF] dark:text-[#00D2FF] font-bold hover:underline inline-flex items-center gap-1 cursor-pointer"
                     >
-                      Inspect Digital Twin <ChevronRight size={14} />
+                      {tx('Se skiprofilen ', 'See ski profile ')}<ChevronRight size={14} />
                     </button>
                   </div>
                 )}
@@ -836,27 +839,27 @@ export const RaceLab2027: React.FC<RaceLab2027Props> = ({
 
               {/* Ranked Shortlist Table */}
               <Card
-                title={`Ranked ${
+                title={
                   params.target === 'Ski'
-                    ? 'Ski Shortlist'
+                    ? tx('Skiene rangert', 'Skis ranked')
                     : params.target === 'Grind'
-                    ? 'Stone Grind Strategy'
-                    : 'Wax & Topping Ranking'
-                }`}
-                subtitle="Projected glide delta (cm) estimated from weighted Bayesian Z-Score gap vs #1"
+                    ? tx('Slip rangert', 'Grinds ranked')
+                    : tx('Smøring rangert', 'Wax ranked')
+                }
+                subtitle={tx('Anslått avstand til nummer 1, regnet ut fra testene dine', 'Estimated gap to number 1, based on your tests')}
                 noPadding
               >
                 <div className="overflow-x-auto">
                   <table className="w-full text-left border-collapse min-w-[640px]">
                     <thead>
                       <tr className="border-b border-[#E2E8F0] dark:border-[#1E293B] bg-[#F7F9FC] dark:bg-[#161F30] text-[11px] font-mono uppercase tracking-wider text-[#475569] dark:text-[#94A3B8]">
-                        <th className="py-3 px-4">Rank</th>
-                        <th className="py-3 px-4">Candidate</th>
-                        <th className="py-3 px-4">Fit</th>
-                        <th className="py-3 px-4">Proj. Lag</th>
-                        <th className="py-3 px-4">EB Z</th>
-                        <th className="py-3 px-4">Match</th>
-                        <th className="py-3 px-4">Sample</th>
+                        <th className="py-3 px-4">{tx('Plass', 'Rank')}</th>
+                        <th className="py-3 px-4">{tx('Valg', 'Choice')}</th>
+                        <th className="py-3 px-4">{tx('Treff', 'Match')}</th>
+                        <th className="py-3 px-4">{tx('Bak', 'Behind')}</th>
+                        <th className="py-3 px-4">{tx('Z', 'Z')}</th>
+                        <th className="py-3 px-4">{tx('Likt føre', 'Similar')}</th>
+                        <th className="py-3 px-4">{tx('Tester', 'Tests')}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#E2E8F0] dark:divide-[#1E293B] text-sm">
@@ -891,7 +894,7 @@ export const RaceLab2027: React.FC<RaceLab2027Props> = ({
                           <td className="py-3 px-4 font-mono tabular-nums">
                             {idx === 0 ? (
                               <span className="text-[#059669] dark:text-[#10B981] font-bold">
-                                LEAD
+                                {tx('Best', 'Best')}
                               </span>
                             ) : (
                               <span className="text-[#475569] dark:text-[#94A3B8]">
@@ -925,46 +928,46 @@ export const RaceLab2027: React.FC<RaceLab2027Props> = ({
         <div className="flex items-start justify-between border-b-2 border-[#0E1726] pb-3">
           <div>
             <div className="font-mono text-xs uppercase tracking-widest font-bold">
-              GodGlid 2027 · Race-Day Wax Cabin Brief
+              {tx('GodGlid · Plan for renndagen', 'GodGlid · Race day plan')}
             </div>
             <h1 className="font-display text-2xl font-extrabold mt-1">
-              {activePreset.name} ({activePreset.country})
+              {activePreset.name} ({activePreset.country[lang]})
             </h1>
             <div className="text-xs font-mono mt-1">
-              Team: {teamProfile?.name || 'Service Team'} · Athlete: {athleteLabel} · Printed:{' '}
+              {tx('Lag: ', 'Team: ')}{teamProfile?.name || tx('Smørelaget', 'Service Team')} {tx('· Utøver: ', '· Athlete: ')}{athleteLabel} {tx('· Skrevet ut:', '· Printed:')}{' '}
               {new Date().toLocaleDateString()}
             </div>
           </div>
           <div className="text-right font-mono text-xs space-y-0.5">
             <div>
-              Air: <strong>{params.airTemp}°C</strong> / Snow: <strong>{params.snowTemp}°C</strong>
+              {tx('Luft: ', 'Air: ')}<strong>{params.airTemp}°C</strong> {tx('/ Snø: ', '/ Snow: ')}<strong>{params.snowTemp}°C</strong>
             </div>
             <div>
-              Humidity: <strong>{params.humidity}%</strong> · Elev:{' '}
+              {tx('Fuktighet: ', 'Humidity: ')}<strong>{params.humidity}%</strong> {tx('· Høyde:', '· Altitude:')}{' '}
               <strong>{activePreset.elevationM}m</strong>
             </div>
             <div>
-              Grain: <strong>{params.grainShape}</strong> · Track:{' '}
-              <strong>{params.trackState}</strong>
+              {tx('Snø: ', 'Snow: ')}<strong>{term(params.grainShape)}</strong> {tx('· Spor:', '· Track:')}{' '}
+              <strong>{term(params.trackState)}</strong>
             </div>
           </div>
         </div>
 
         <div className="space-y-2">
           <h2 className="font-display text-sm font-extrabold uppercase tracking-wider flex items-center gap-1.5">
-            <Layers size={14} /> Priority Ski Shortlist (Top 6)
+            <Layers size={14} /> {tx('De seks beste parene', 'Six best pairs')}
           </h2>
           <table className="w-full text-left border-collapse text-xs font-mono border border-[#CBD5E1]">
             <thead>
               <tr className="bg-[#F1F5F9] border-b border-[#CBD5E1]">
                 <th className="py-2 px-2">#</th>
-                <th className="py-2 px-2">Ski Pair</th>
-                <th className="py-2 px-2">Grind / Constr.</th>
+                <th className="py-2 px-2">{tx('Skipar', 'Ski Pair')}</th>
+                <th className="py-2 px-2">{tx('Slip / type', 'Grind / type')}</th>
                 <th className="py-2 px-2">FA / HR / P1-P2</th>
-                <th className="py-2 px-2">Fit</th>
-                <th className="py-2 px-2">EB Z</th>
+                <th className="py-2 px-2">{tx('Treff', 'Match')}</th>
+                <th className="py-2 px-2">{tx('Z', 'Z')}</th>
                 <th className="py-2 px-2">Elo</th>
-                <th className="py-2 px-2">Lag</th>
+                <th className="py-2 px-2">{tx('Bak', 'Behind')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#CBD5E1]">
@@ -973,7 +976,7 @@ export const RaceLab2027: React.FC<RaceLab2027Props> = ({
                   <td className="py-2 px-2 font-bold">{idx + 1}</td>
                   <td className="py-2 px-2 font-bold">{item.title}</td>
                   <td className="py-2 px-2">
-                    {item.ski?.grind || 'Base'} · {item.ski?.construction || 'Univ'}
+                    {item.ski?.grind || tx('ukjent slip', 'unknown grind')} · {term(item.ski?.construction || '–')}
                   </td>
                   <td className="py-2 px-2">
                     {item.ski?.fa ?? '—'} / {item.ski?.hr ? `${item.ski.hr.toFixed(1)}` : '—'} /{' '}
@@ -982,7 +985,7 @@ export const RaceLab2027: React.FC<RaceLab2027Props> = ({
                   <td className="py-2 px-2 font-bold">{item.compositeScore}</td>
                   <td className="py-2 px-2">{item.bayesianZ.toFixed(2)}</td>
                   <td className="py-2 px-2">{item.elo}</td>
-                  <td className="py-2 px-2">{idx === 0 ? 'LEAD' : `+${item.projectedLagCm}cm`}</td>
+                  <td className="py-2 px-2">{idx === 0 ? tx('Best', 'Best') : `+${item.projectedLagCm}cm`}</td>
                 </tr>
               ))}
             </tbody>
@@ -992,17 +995,17 @@ export const RaceLab2027: React.FC<RaceLab2027Props> = ({
         <div className="grid grid-cols-2 gap-4">
           <div className="border border-[#CBD5E1] rounded-lg p-3 space-y-2">
             <h3 className="font-display text-xs font-extrabold uppercase tracking-wider flex items-center gap-1.5">
-              <Droplets size={13} /> Top Stone Grinds
+              <Droplets size={13} /> {tx('Beste slip', 'Best grinds')}
             </h3>
             {printBriefGrinds.length === 0 ? (
-              <p className="text-xs font-mono">No matched grinds.</p>
+              <p className="text-xs font-mono">{tx('Ingen slip med tester på likt føre.', 'No grinds tested in similar conditions.')}</p>
             ) : (
               printBriefGrinds.map((g, i) => (
                 <div key={g.id} className="flex justify-between text-xs font-mono">
                   <span>
                     {i + 1}. <strong>{g.title}</strong> ({g.subtitle})
                   </span>
-                  <span>Fit {g.compositeScore}</span>
+                  <span>{tx('Treff ', 'Match ')}{g.compositeScore}</span>
                 </div>
               ))
             )}
@@ -1010,17 +1013,17 @@ export const RaceLab2027: React.FC<RaceLab2027Props> = ({
 
           <div className="border border-[#CBD5E1] rounded-lg p-3 space-y-2">
             <h3 className="font-display text-xs font-extrabold uppercase tracking-wider flex items-center gap-1.5">
-              <FlaskConical size={13} /> Top Wax &amp; Toppings
+              <FlaskConical size={13} /> {tx('Beste smøring og topping', 'Best wax and topping')}
             </h3>
             {printBriefProducts.length === 0 ? (
-              <p className="text-xs font-mono">No product sessions logged yet.</p>
+              <p className="text-xs font-mono">{tx('Ingen produkttester ennå.', 'No product tests yet.')}</p>
             ) : (
               printBriefProducts.map((p, i) => (
                 <div key={p.id} className="flex justify-between text-xs font-mono">
                   <span>
                     {i + 1}. <strong>{p.title}</strong>
                   </span>
-                  <span>Fit {p.compositeScore}</span>
+                  <span>{tx('Treff ', 'Match ')}{p.compositeScore}</span>
                 </div>
               ))
             )}
@@ -1029,12 +1032,12 @@ export const RaceLab2027: React.FC<RaceLab2027Props> = ({
 
         <div className="border border-[#CBD5E1] rounded-lg p-3 space-y-4">
           <div className="text-xs font-mono uppercase font-bold">
-            Race Morning Sign-Off &amp; Final Hand Structure / Kick Layer
+            {tx('Endelig valg på rennmorgenen', 'Final choice on race morning')}
           </div>
           <div className="grid grid-cols-3 gap-4 pt-4 text-xs font-mono">
-            <div className="border-t border-[#94A3B8] pt-1">Selected Race Pair #</div>
-            <div className="border-t border-[#94A3B8] pt-1">Final Hand Structure</div>
-            <div className="border-t border-[#94A3B8] pt-1">Head Wax Tech Signature</div>
+            <div className="border-t border-[#94A3B8] pt-1">{tx('Valgt par #', 'Selected pair #')}</div>
+            <div className="border-t border-[#94A3B8] pt-1">{tx('Håndstruktur', 'Hand structure')}</div>
+            <div className="border-t border-[#94A3B8] pt-1">{tx('Signatur', 'Signature')}</div>
           </div>
         </div>
       </div>

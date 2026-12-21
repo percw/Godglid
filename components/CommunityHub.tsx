@@ -66,7 +66,7 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
   onSignInGoogle,
   onApplyToRaceLab,
 }) => {
-  const { lang } = useI18n();
+  const { lang, tx, term } = useI18n();
   const [viewMode, setViewMode] = useState<'leaderboards' | 'feed'>('leaderboards');
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState<'ALL' | 'Product' | 'Fleet'>('ALL');
@@ -368,8 +368,8 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
                           <div className="font-mono text-[11px] text-[#475569] dark:text-[#94A3B8]">
                             {teaser.sessionType === 'Product'
                               ? teaser.productCategory || 'Product'
-                              : 'Grind / Hardware'}{' '}
-                            · {teaser.technique} · {teaser.contributorAlias}
+                              : tx('Ski og slip', 'Skis and grind')}{' '}
+                            · {term(teaser.technique)} · {teaser.contributorAlias}
                           </div>
                         </td>
                         <td className="py-3 px-4 font-mono tabular-nums text-[#475569] dark:text-[#94A3B8]">
@@ -471,8 +471,8 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
                 className="h-9 px-2.5 rounded-lg bg-white dark:bg-[#111827] border border-[#E2E8F0] dark:border-[#1E293B] text-xs font-semibold"
               >
                 <option value="ALL">{lang === 'no' ? 'Alle teknikker' : 'All Techniques'}</option>
-                <option value="Skate">Skate</option>
-                <option value="Classic">Classic</option>
+                <option value="Skate">{tx('Skøyting', 'Skate')}</option>
+                <option value="Classic">{tx('Klassisk', 'Classic')}</option>
               </select>
 
               <button
@@ -676,11 +676,11 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
                           </div>
                           <div className="text-xs font-mono text-[#475569] dark:text-[#94A3B8] tabular-nums">
                             {t.date} · {t.sessionType === 'Product' ? t.productCategory || 'Product' : 'Grind/Fleet'} ·{' '}
-                            {t.technique} ·{' '}
+                            {term(t.technique)} ·{' '}
                             {t.airTemp !== null ? `${t.airTemp}°C` : '—'} /{' '}
                             {t.snowTemp !== null ? `${t.snowTemp}°C` : '—'} ·{' '}
                             {t.humidity !== null ? `${t.humidity}%` : '—'} · {t.snowType}
-                            {t.isBlindTest ? ' · Blind A/B' : ''}
+                            {t.isBlindTest ? tx(' · blindtest', ' · blind test') : ''}
                           </div>
                           <div className="text-[11px] text-[#94A3B8]">
                             {t.contributorAlias} · {t.region}
@@ -706,7 +706,7 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
                               title={lang === 'no' ? 'Åpne føre i 2027 Rennlab' : 'Open conditions in 2027 Race Lab'}
                             >
                               <Thermometer size={12} />
-                              Race Lab
+                              {tx('Rennlab', 'Race Lab')}
                               <ArrowUpRight size={12} />
                             </button>
                           )}
@@ -723,7 +723,7 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
                                 }
                               }}
                               className="h-8 w-8 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] text-[#94A3B8] hover:text-red-500 flex items-center justify-center cursor-pointer"
-                              aria-label="Delete my shared test"
+                              aria-label={tx('Slett den delte testen min', 'Delete my shared test')}
                             >
                               <Trash2 size={13} />
                             </button>
@@ -732,7 +732,7 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
                             type="button"
                             onClick={() => setExpandedId(isOpen ? null : t.id)}
                             className="h-8 w-8 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] text-[#475569] dark:text-[#94A3B8] flex items-center justify-center cursor-pointer"
-                            aria-label="Toggle details"
+                            aria-label={tx('Vis eller skjul detaljer', 'Toggle details')}
                           >
                             {isOpen ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
                           </button>
