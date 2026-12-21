@@ -88,7 +88,10 @@ export function buildAnonymizedCommunityPayload(
   teaser: Omit<CommunityTeaser, 'createdAt'>;
 } {
   const skiMap = new Map(skis.map((s) => [s.id, s]));
-  const isProduct = session.session_type === 'Product' || session.test_mode === 'Chemistry';
+  // Kick tests on ski pairs are also stored as 'Chemistry', so session_type decides when present
+  const isProduct = session.session_type
+    ? session.session_type === 'Product'
+    : session.test_mode === 'Chemistry';
 
   const sorted = [...session.results]
     .sort((a, b) => (a.rank || 99) - (b.rank || 99))
@@ -426,6 +429,7 @@ export function computeCommunityLeaderboards(tests: CommunityTest[]): {
   >();
 
   tests.forEach((t) => {
+    if (t.protocol === 'Kick') return; // These lists rank glide
     const isProduct = t.sessionType === 'Product';
     t.entries.forEach((entry) => {
       if (isProduct) {

@@ -175,11 +175,10 @@ export const SessionInput: React.FC<SessionInputProps> = ({
         id: `res_${Date.now()}_${ski.id}`,
         ski_id: ski.id,
         rank: prev.length + 1,
-        diff_cm: prev.length === 0 ? 0 : (prev[prev.length - 1]?.diff_cm || 0) + 15,
+        diff_cm:
+          mode === 'kick' || prev.length === 0 ? 0 : (prev[prev.length - 1]?.diff_cm || 0) + 15,
         grind: ski.grind,
         structure: ski.structure || 'None',
-        kick_score: mode === 'kick' ? 7 : undefined,
-        glide_score: mode === 'kick' ? 7 : undefined,
         is_race_pair: prev.length === 0,
       },
     ]);
@@ -233,6 +232,12 @@ export const SessionInput: React.FC<SessionInputProps> = ({
         const sorted = [...updated].sort((a, b) => (a.diff_cm || 0) - (b.diff_cm || 0));
         return sorted.map((r, idx) => ({ ...r, rank: idx + 1 }));
       }
+      if ('kick_score' in patch || 'glide_score' in patch) {
+        const score = (r: TestResult) => (r.kick_score ?? 0) * 100 + (r.glide_score ?? 0);
+        return [...updated]
+          .sort((a, b) => score(b) - score(a))
+          .map((r, idx) => ({ ...r, rank: idx + 1 }));
+      }
       return updated;
     });
   };
@@ -256,7 +261,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
       copy.map((r, i) => ({
         ...r,
         rank: i + 1,
-        diff_cm: i === 0 ? 0 : Math.max(5, r.diff_cm || i * 15),
+        diff_cm: i === 0 || mode === 'kick' ? 0 : Math.max(5, r.diff_cm || i * 15),
       }))
     );
   };
@@ -1194,7 +1199,11 @@ export const SessionInput: React.FC<SessionInputProps> = ({
                   ? tx('Festetest', 'Kick test')
                   : tx('Glidtest', 'Glide test')
               } (${results.length})`}
-              subtitle={tx('Still avstanden bak vinneren, eller flytt med pilene', 'Set the gap behind the winner, or move with the arrows')}
+              subtitle={
+                mode === 'kick'
+                  ? tx('Gi feste og glid karakter fra 1 til 10', 'Score kick and glide from 1 to 10')
+                  : tx('Still avstanden bak vinneren, eller flytt med pilene', 'Set the gap behind the winner, or move with the arrows')
+              }
             >
               {results.length === 0 ? (
                 <div className="py-12 text-center text-sm text-[#475569] dark:text-[#94A3B8]">
@@ -1254,35 +1263,49 @@ export const SessionInput: React.FC<SessionInputProps> = ({
                         <div className="flex items-center gap-3 text-xs font-mono">
                           <label className="flex items-center gap-1.5">
                             <span>{tx('Feste', 'Kick')}</span>
-                            <input
-                              type="number"
-                              min={1}
-                              max={10}
-                              value={r.kick_score ?? 7}
+                            <select
+                              value={r.kick_score ?? ''}
                               onChange={(e) =>
-                                updateResult(r.id, { kick_score: Number(e.target.value) })
+                                updateResult(r.id, {
+                                  kick_score: e.target.value ? Number(e.target.value) : undefined,
+                                })
                               }
-                              className="w-12 h-9 px-2 rounded-md bg-white dark:bg-[#111827] border border-[#E2E8F0] dark:border-[#1E293B] text-center"
-                            />
+                              className="h-11 px-2 rounded-lg bg-white dark:bg-[#0B0F17] border border-[#E2E8F0] dark:border-[#1E293B] font-bold"
+                            >
+                              <option value="">–</option>
+                              {[10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map((n) => (
+                                <option key={n} value={n}>
+                                  {n}
+                                </option>
+                              ))}
+                            </select>
                           </label>
                           <label className="flex items-center gap-1.5">
                             <span>{tx('Glid', 'Glide')}</span>
-                            <input
-                              type="number"
-                              min={1}
-                              max={10}
-                              value={r.glide_score ?? 7}
+                            <select
+                              value={r.glide_score ?? ''}
                               onChange={(e) =>
-                                updateResult(r.id, { glide_score: Number(e.target.value) })
+                                updateResult(r.id, {
+                                  glide_score: e.target.value ? Number(e.target.value) : undefined,
+                                })
                               }
-                              className="w-12 h-9 px-2 rounded-md bg-white dark:bg-[#111827] border border-[#E2E8F0] dark:border-[#1E293B] text-center"
-                            />
+                              className="h-11 px-2 rounded-lg bg-white dark:bg-[#0B0F17] border border-[#E2E8F0] dark:border-[#1E293B] font-bold"
+                            >
+                              <option value="">–</option>
+                              {[10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map((n) => (
+                                <option key={n} value={n}>
+                                  {n}
+                                </option>
+                              ))}
+                            </select>
                           </label>
                         </div>
                       )}
 
                       {/* ±5 cm Steppers + Direct Input + Race Pair Star */}
                       <div className="flex items-center gap-1.5 ml-auto">
+                        {mode !== 'kick' && (
+                          <>
                         <button
                           type="button"
                           onClick={() => stepDiff(r.id, -5)}
@@ -1319,6 +1342,8 @@ export const SessionInput: React.FC<SessionInputProps> = ({
                         >
                           <Plus size={14} />
                         </button>
+                          </>
+                        )}
 
                         <button
                           type="button"

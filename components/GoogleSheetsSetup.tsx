@@ -22,6 +22,7 @@ import {
   SheetConnectionInfo,
   SheetsAuthError,
 } from '../src/lib/googleSheetsService';
+import { pickSpreadsheet } from '../src/lib/drivePicker';
 import type { WorkspaceData } from '../src/lib/workspaceMerge';
 import { useI18n } from '../src/lib/i18n';
 import { INITIAL_SESSIONS, INITIAL_SKIS } from '../db';
@@ -97,14 +98,36 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
     return refreshed;
   };
 
-  const handleInspect = async (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
+  const reportError = (err: unknown, fallback: string) => {
+    if (err instanceof SheetsAuthError && err.status === 401) setNeedsReauth(true);
+    setError(err instanceof Error && err.message ? err.message : fallback);
+  };
+
+  /** Opens Google's file picker, limited to one file when a link was pasted. */
+  const handlePick = async (fileId?: string) => {
+    setError(null);
+    setInspected(null);
+    setBusy(true);
+    try {
+      const token = await ensureToken();
+      if (!token) return;
+      const picked = await pickSpreadsheet(token, { locale: lang, fileId });
+      if (picked) setInspected(await inspectSpreadsheet(token, picked.id));
+    } catch (err) {
+      reportError(err, tx('Kunne ikke åpne arket.', 'Could not open that Google Sheet.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleInspect = async (e: React.FormEvent) => {
+    e.preventDefault();
     setError(null);
     setInspected(null);
 
     const id = extractSpreadsheetId(sheetUrlInput);
     if (!id) {
-      setError('Paste a valid Google Sheets URL (https://docs.google.com/spreadsheets/d/...) or Spreadsheet ID.');
+      setError(tx('Lim inn hele lenken til Google-arket.', 'Paste the full link to the Google Sheet.'));
       return;
     }
 
@@ -112,13 +135,13 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
     try {
       const token = await ensureToken();
       if (!token) return;
-      const info = await inspectSpreadsheet(token, id);
-      setInspected(info);
-    } catch (err: any) {
-      if (err instanceof SheetsAuthError && err.status === 401) {
-        setNeedsReauth(true);
+      setInspected(await inspectSpreadsheet(token, id));
+    } catch (err) {
+      if (err instanceof SheetsAuthError && (err.status === 403 || err.status === 404)) {
+        await handlePick(id); // Not opened with GodGlid on this account yet
+        return;
       }
-      setError(err?.message || 'Could not access that Google Sheet.');
+      reportError(err, tx('Kunne ikke åpne arket.', 'Could not open that Google Sheet.'));
     } finally {
       setBusy(false);
     }
@@ -417,6 +440,21 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
             </div>
           ) : (
             <div className="space-y-4">
+              <button
+                type="button"
+                disabled={busy || needsReauth}
+                onClick={() => handlePick()}
+                className="w-full h-11 px-4 rounded-xl bg-[#0066FF] hover:bg-[#0052CC] text-white text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+              >
+                <FileSpreadsheet size={16} /> {tx('Velg ark fra Google Disk', 'Choose from Google Drive')}
+              </button>
+              <p className="text-[11px] text-[#475569] dark:text-[#94A3B8]">
+                {tx(
+                  'GodGlid får bare tilgang til arket du velger. Ark som er delt med deg, ligger også her.',
+                  'GodGlid only gets access to the sheet you choose. Sheets shared with you are listed too.'
+                )}
+              </p>
+
               <form onSubmit={handleInspect} className="space-y-3">
                 <div>
                   <label className="block text-xs font-semibold text-[#475569] dark:text-[#94A3B8] mb-1.5">

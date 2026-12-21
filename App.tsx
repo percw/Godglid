@@ -444,6 +444,19 @@ const App: React.FC = () => {
           setSheetsToken(null);
           setSheetsAuthExpired(true);
         } else if (cachedSnap) {
+          if (err instanceof SheetsAuthError) {
+            setFeedback({
+              isOpen: true,
+              type: 'warning',
+              title: lang === 'no' ? 'Velg Google-arket på nytt' : 'Choose your Google Sheet again',
+              message:
+                lang === 'no'
+                  ? 'GodGlid har ikke tilgang til arket. Du ser kopien som er lagret på denne enheten.'
+                  : 'GodGlid does not have access to the sheet. You are seeing the copy stored on this device.',
+              confirmLabel: lang === 'no' ? 'Velg ark' : 'Choose sheet',
+              onConfirm: () => setShowSheetSwitcher(true),
+            });
+          }
           setTeamProfile(cachedSnap.teamProfile);
           setAthletes(cachedSnap.athletes);
           setTesters(cachedSnap.testers);
@@ -463,7 +476,7 @@ const App: React.FC = () => {
         setSheetLoading(false);
       }
     },
-    [sheetsToken]
+    [sheetsToken, lang]
   );
 
   // Firebase Auth listener (clears in-memory access token when signed out)

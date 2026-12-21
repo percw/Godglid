@@ -136,6 +136,9 @@ async function sheetsFetch<T>(
   if (resp.status === 401) {
     throw new SheetsAuthError('Your Google Sheets access token expired. Click Reconnect to continue.', 401);
   }
+  if (resp.status === 404) {
+    throw new SheetsAuthError('GodGlid does not have access to this Google Sheet. Choose it again.', 404);
+  }
   if (resp.status === 403) {
     const body = await resp.json().catch(() => ({}));
     const msg = body?.error?.message || 'Permission denied for this Google Sheet. Make sure you have Editor access.';

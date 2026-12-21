@@ -233,6 +233,66 @@ export function isSessionInCurrentGrindEra(ski: Ski | undefined, sessionDate: st
   return sessionDate >= ski.current_grind_since;
 }
 
+// Kick tests measure grip, so they must not decide which pair glides fastest
+export function isGlideSession(session: TestSession): boolean {
+  return session.session_type !== 'Product' && session.protocol !== 'Kick';
+}
+
+// --- KICK (GRIP) RANKING ---
+export interface KickMetric {
+  ski: Ski;
+  name: string;
+  tests: number;
+  avgKick: number;
+  avgGlide: number | null;
+  /** Kick score compared with the other pairs in the same tests, pulled toward 0 when tests are few. */
+  kickEdge: number;
+}
+
+export function computeKickRanking(skis: Ski[], sessions: TestSession[]): KickMetric[] {
+  const PRIOR_TESTS = 2.5;
+  const totals = new Map<
+    string,
+    { tests: number; kick: number; edge: number; glide: number; glideTests: number }
+  >();
+
+  for (const session of sessions) {
+    if (session.session_type === 'Product' || session.protocol !== 'Kick') continue;
+    const rated = session.results.filter((r) => r.ski_id && typeof r.kick_score === 'number');
+    if (rated.length < 2) continue;
+    const mean = rated.reduce((sum, r) => sum + r.kick_score!, 0) / rated.length;
+
+    for (const r of rated) {
+      const t = totals.get(r.ski_id!) || { tests: 0, kick: 0, edge: 0, glide: 0, glideTests: 0 };
+      t.tests++;
+      t.kick += r.kick_score!;
+      t.edge += r.kick_score! - mean;
+      if (typeof r.glide_score === 'number') {
+        t.glide += r.glide_score;
+        t.glideTests++;
+      }
+      totals.set(r.ski_id!, t);
+    }
+  }
+
+  return skis
+    .flatMap((ski) => {
+      const t = totals.get(ski.id);
+      if (!t) return [];
+      return [
+        {
+          ski,
+          name: ski.nickname || `#${ski.id}`,
+          tests: t.tests,
+          avgKick: t.kick / t.tests,
+          avgGlide: t.glideTests > 0 ? t.glide / t.glideTests : null,
+          kickEdge: t.edge / (t.tests + PRIOR_TESTS),
+        },
+      ];
+    })
+    .sort((a, b) => b.kickEdge - a.kickEdge || (b.avgGlide ?? 0) - (a.avgGlide ?? 0));
+}
+
 // --- PAIRWISE ELO ENGINE ---
 export function computeFleetElo(
   skis: Ski[],
@@ -247,7 +307,7 @@ export function computeFleetElo(
   });
 
   const chronological = [...sessions]
-    .filter((s) => s.session_type !== 'Product' && s.results.length >= 2)
+    .filter((s) => isGlideSession(s) && s.results.length >= 2)
     .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
 
   for (const session of chronological) {
@@ -322,7 +382,7 @@ export function computeFleetAuthority(
 ): SkiAuthorityMetric[] {
   const onlyCurrentGrind = options?.onlyCurrentGrind ?? true;
   const eloMap = computeFleetElo(skis, sessions, { onlyCurrentGrind });
-  const fleetSessions = sessions.filter((s) => s.session_type !== 'Product');
+  const fleetSessions = sessions.filter(isGlideSession);
   const PRIOR_K = 2.5; // Empirical Bayes shrinkage strength
 
   return skis
@@ -576,7 +636,7 @@ export function run2027Prediction(
         let bestVenueRank = Infinity;
 
         for (const ws of weightedSessions) {
-          if (ws.session.session_type === 'Product') continue;
+          if (!isGlideSession(ws.session)) continue;
           if (ws.conditionSimilarity < 0.14) continue; // Outside relevant condition envelope
           if (onlyCurrentGrind && !isSessionInCurrentGrindEra(ski, ws.session.date)) continue;
 
@@ -713,7 +773,7 @@ export function run2027Prediction(
     > = {};
 
     for (const ws of weightedSessions) {
-      if (ws.session.session_type === 'Product' || ws.conditionSimilarity < 0.14) continue;
+      if (!isGlideSession(ws.session) || ws.conditionSimilarity < 0.14) continue;
       const diffs = ws.session.results.map((x) => x.diff_cm || 0);
       if (diffs.length < 2) continue;
       const mean = diffs.reduce((a, b) => a + b, 0) / diffs.length;
@@ -937,7 +997,7 @@ export interface HeadToHeadSummary {
 
 export function computeHeadToHead(selectedSkis: Ski[], sessions: TestSession[]): HeadToHeadSummary {
   const ids = selectedSkis.map((s) => s.id);
-  const fleetSessions = sessions.filter((s) => s.session_type !== 'Product');
+  const fleetSessions = sessions.filter(isGlideSession);
   const sharedSessions: HeadToHeadMatch[] = [];
   const pairwiseWins: Record<string, number> = {};
   const diffSum: Record<string, number> = {};

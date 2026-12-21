@@ -9,7 +9,9 @@ import {
 import { getFirestore, doc, getDocFromServer } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
-export const SCOPES = ['https://www.googleapis.com/auth/spreadsheets'] as const;
+// Only sheets GodGlid created or the user picked. The broader spreadsheets scope is "sensitive"
+// and brings a warning screen and a 100-user cap until Google has verified the app.
+export const SCOPES = ['https://www.googleapis.com/auth/drive.file'] as const;
 
 const app = initializeApp(firebaseConfig);
 const firestoreDatabaseId = (firebaseConfig as { firestoreDatabaseId?: string }).firestoreDatabaseId;

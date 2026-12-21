@@ -50,6 +50,12 @@ Deploy the generated `dist/` folder to **GitHub Pages**, **Cloudflare Pages**, *
 
 For GitHub Pages, set **Settings > Pages > Source** to *GitHub Actions* and run the *Deploy to GitHub Pages* workflow.
 
+Google access uses the `drive.file` scope, so GodGlid only sees sheets it created or the user picked. In the Google Cloud project behind your Firebase app:
+
+- Enable the **Google Sheets API** and the **Google Picker API**.
+- If the API key in `firebase-applet-config.json` is restricted, allow the Picker API and add your domain and `https://docs.google.com/*` as websites. Keep the APIs that Firebase needs.
+- Add `https://www.googleapis.com/auth/drive.file` under the consent screen's data access, and set the app to **In production**.
+
 1. Ensure your Firebase Web Config + Google OAuth Authorized JavaScript Origins include your static domain.
 2. All core features work 100% client-side:
    - Google Sign-In & Google Sheets Read/Write
