@@ -1,0 +1,521 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL PRIMITIVES ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidCode(code) {
+      return code is string && code.size() >= 6 && code.size() <= 12 && code.matches('^[A-Z0-9]+$');
+    }
+
+    function isOwnerUid(uid) {
+      return isVerified() && request.auth.uid == uid;
+    }
+
+    // Master Gate: Authoritative team membership check
+    function isTeamMember(teamId) {
+      return isVerified() && exists(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid));
+    }
+
+    function isTeamOwner(teamId) {
+      return isVerified() &&
+        exists(/databases/$(database)/documents/teams/$(teamId)) &&
+        get(/databases/$(database)/documents/teams/$(teamId)).data.ownerUid == request.auth.uid;
+    }
+
+    // --- VALIDATION BLUEPRINTS (Anti-Update-Gap) ---
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'teamId', 'createdAt', 'updatedAt'])
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && (!('teamId' in data) || data.teamId == null || isValidId(data.teamId))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTeam(data, teamId) {
+      return data.keys().hasAll(['id', 'name', 'inviteCode', 'ownerUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'name', 'inviteCode', 'ownerUid', 'waxInventory', 'createdAt', 'updatedAt'])
+        && data.id == teamId
+        && isValidId(data.id)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && isValidCode(data.inviteCode)
+        && isValidId(data.ownerUid)
+        && (!('waxInventory' in data) || (
+          data.waxInventory is list
+          && data.waxInventory.size() <= 64
+          && (data.waxInventory.size() == 0 || (data.waxInventory[0] is string && data.waxInventory[0].size() <= 80))
+        ))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMember(data, memberUid) {
+      return data.keys().hasAll(['uid', 'displayName', 'role', 'inviteCode', 'joinedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'role', 'inviteCode', 'joinedAt'])
+        && data.uid == memberUid
+        && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.role in ['owner', 'tech']
+        && isValidCode(data.inviteCode)
+        && data.joinedAt is timestamp;
+    }
+
+    function isValidInviteCode(data, code) {
+      return data.keys().hasAll(['code', 'teamId', 'teamName', 'ownerUid', 'createdAt'])
+        && data.keys().hasOnly(['code', 'teamId', 'teamName', 'ownerUid', 'createdAt'])
+        && data.code == code
+        && isValidCode(data.code)
+        && isValidId(data.teamId)
+        && data.teamName is string && data.teamName.size() >= 1 && data.teamName.size() <= 100
+        && isValidId(data.ownerUid)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAthlete(data, athleteId, teamId) {
+      return data.keys().hasAll(['id', 'name', 'avatar_initials', 'team', 'createdAt'])
+        && data.keys().hasOnly(['id', 'name', 'avatar_initials', 'team', 'createdAt'])
+        && data.id == athleteId
+        && isValidId(data.id)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.avatar_initials is string && data.avatar_initials.size() >= 1 && data.avatar_initials.size() <= 4
+        && data.team == teamId
+        && data.createdAt is timestamp;
+    }
+
+    function isValidTester(data, testerId, teamId) {
+      return data.keys().hasAll(['id', 'name', 'initials', 'team', 'createdAt'])
+        && data.keys().hasOnly(['id', 'name', 'initials', 'team', 'createdAt'])
+        && data.id == testerId
+        && isValidId(data.id)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.initials is string && data.initials.size() >= 1 && data.initials.size() <= 4
+        && data.team == teamId
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSki(data, skiId) {
+      return data.keys().hasAll(['id', 'owner_id', 'brand', 'technique', 'construction', 'is_active', 'created_at', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'nickname', 'owner_id', 'brand', 'model', 'technique', 'construction', 'grind', 'structure', 'is_active', 'fa', 'hr', 'p1', 'p2', 'created_at', 'createdAt', 'updatedAt'])
+        && data.id == skiId
+        && isValidId(data.id)
+        && (!('nickname' in data) || (data.nickname is string && data.nickname.size() <= 80))
+        && data.owner_id is string && data.owner_id.size() >= 1 && data.owner_id.size() <= 128
+        && data.brand is string && data.brand.size() >= 1 && data.brand.size() <= 60
+        && (!('model' in data) || (data.model is string && data.model.size() <= 80))
+        && data.technique in ['Skate', 'Classic']
+        && data.construction in ['Cold', 'Warm', 'Universal', 'Wet', 'Unknown']
+        && (!('grind' in data) || (data.grind is string && data.grind.size() <= 60))
+        && (!('structure' in data) || (data.structure is string && data.structure.size() <= 80))
+        && data.is_active is bool
+        && (!('fa' in data) || data.fa == null || data.fa is number)
+        && (!('hr' in data) || data.hr == null || data.hr is number)
+        && (!('p1' in data) || data.p1 == null || data.p1 is number)
+        && (!('p2' in data) || data.p2 == null || data.p2 is number)
+        && data.created_at is string && data.created_at.size() >= 8 && data.created_at.size() <= 40
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSession(data, sessionId) {
+      return data.keys().hasAll(['id', 'date', 'location', 'test_mode', 'results', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'date', 'location', 'session_type', 'product_category',
+          'test_mode', 'protocol', 'tester_name', 'air_temp', 'snow_temp',
+          'humidity', 'snow_type', 'grain_shape', 'track_state', 'notes',
+          'results', 'createdAt', 'updatedAt'
+        ])
+        && data.id == sessionId
+        && isValidId(data.id)
+        && data.date is string && data.date.size() >= 8 && data.date.size() <= 20
+        && data.location is string && data.location.size() >= 1 && data.location.size() <= 120
+        && (!('session_type' in data) || data.session_type in ['Fleet', 'Product'])
+        && (!('product_category' in data) || data.product_category == null || data.product_category in ['Paraffin', 'Topping', 'Structure', 'Other'])
+        && data.test_mode in ['Hardware', 'Chemistry']
+        && (!('protocol' in data) || data.protocol in ['Glide', 'Kick'])
+        && (!('tester_name' in data) || data.tester_name == null || (data.tester_name is string && data.tester_name.size() <= 100))
+        && (!('air_temp' in data) || data.air_temp == null || data.air_temp is number)
+        && (!('snow_temp' in data) || data.snow_temp == null || data.snow_temp is number)
+        && (!('humidity' in data) || data.humidity == null || data.humidity is number)
+        && (!('snow_type' in data) || data.snow_type == null || (data.snow_type is string && data.snow_type.size() <= 80))
+        && (!('grain_shape' in data) || data.grain_shape == null || (data.grain_shape is string && data.grain_shape.size() <= 40))
+        && (!('track_state' in data) || data.track_state == null || (data.track_state is string && data.track_state.size() <= 40))
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 2000))
+        && data.results is list && data.results.size() >= 1 && data.results.size() <= 64
+        && data.results[0] is map
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Master Gate: Server-enforced Give-to-Get contributor check
+    function isCommunityContributor() {
+      return isVerified()
+        && exists(/databases/$(database)/documents/communityContributors/$(request.auth.uid))
+        && get(/databases/$(database)/documents/communityContributors/$(request.auth.uid)).data.contributionCount >= 1;
+    }
+
+    function isValidCommunityContributor(data, userId) {
+      return data.keys().hasAll(['uid', 'alias', 'region', 'contributionCount', 'lastTestId', 'firstContributedAt', 'lastContributedAt'])
+        && data.keys().hasOnly(['uid', 'alias', 'region', 'contributionCount', 'lastTestId', 'firstContributedAt', 'lastContributedAt'])
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && isValidId(data.uid)
+        && data.alias is string && data.alias.size() >= 1 && data.alias.size() <= 60
+        && data.region is string && data.region.size() >= 1 && data.region.size() <= 60
+        && data.contributionCount is int && data.contributionCount >= 1 && data.contributionCount <= 5000
+        && isValidId(data.lastTestId)
+        && data.firstContributedAt is timestamp
+        && data.lastContributedAt is timestamp;
+    }
+
+    function isValidCommunityTeaser(data, testId) {
+      return data.keys().hasAll([
+          'id', 'contributorUid', 'contributorAlias', 'region', 'location',
+          'date', 'sessionType', 'technique', 'snowType', 'entryCount',
+          'visibility', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'contributorUid', 'contributorAlias', 'region', 'location',
+          'date', 'sessionType', 'productCategory', 'technique', 'airTemp',
+          'snowTemp', 'humidity', 'snowType', 'entryCount', 'visibility', 'createdAt'
+        ])
+        && data.id == testId
+        && isValidId(data.id)
+        && data.contributorUid == request.auth.uid
+        && isValidId(data.contributorUid)
+        && data.contributorAlias is string && data.contributorAlias.size() >= 1 && data.contributorAlias.size() <= 60
+        && data.region is string && data.region.size() >= 1 && data.region.size() <= 60
+        && data.location is string && data.location.size() >= 1 && data.location.size() <= 120
+        && data.date is string && data.date.size() >= 8 && data.date.size() <= 20
+        && data.sessionType in ['Fleet', 'Product']
+        && (!('productCategory' in data) || data.productCategory == null || data.productCategory in ['Paraffin', 'Topping', 'Structure', 'Other'])
+        && data.technique in ['Skate', 'Classic', 'Mixed']
+        && (!('airTemp' in data) || data.airTemp == null || (data.airTemp is number && data.airTemp >= -50 && data.airTemp <= 35))
+        && (!('snowTemp' in data) || data.snowTemp == null || (data.snowTemp is number && data.snowTemp >= -50 && data.snowTemp <= 20))
+        && (!('humidity' in data) || data.humidity == null || (data.humidity is number && data.humidity >= 0 && data.humidity <= 100))
+        && data.snowType is string && data.snowType.size() >= 1 && data.snowType.size() <= 60
+        && data.entryCount is int && data.entryCount >= 1 && data.entryCount <= 24
+        && data.visibility == 'teaser'
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCommunityTest(data, testId) {
+      return data.keys().hasAll([
+          'id', 'contributorUid', 'contributorAlias', 'region', 'location',
+          'date', 'sessionType', 'protocol', 'technique', 'isBlindTest',
+          'snowType', 'winningLabel', 'entries', 'visibility', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'contributorUid', 'contributorAlias', 'region', 'location',
+          'date', 'sessionType', 'productCategory', 'protocol', 'technique',
+          'isBlindTest', 'airTemp', 'snowTemp', 'humidity', 'snowType',
+          'grainShape', 'trackState', 'winningLabel', 'winningGrind',
+          'winningConstruction', 'entries', 'visibility', 'createdAt'
+        ])
+        && data.id == testId
+        && isValidId(data.id)
+        && data.contributorUid == request.auth.uid
+        && isValidId(data.contributorUid)
+        && data.contributorAlias is string && data.contributorAlias.size() >= 1 && data.contributorAlias.size() <= 60
+        && data.region is string && data.region.size() >= 1 && data.region.size() <= 60
+        && data.location is string && data.location.size() >= 1 && data.location.size() <= 120
+        && data.date is string && data.date.size() >= 8 && data.date.size() <= 20
+        && data.sessionType in ['Fleet', 'Product']
+        && (!('productCategory' in data) || data.productCategory == null || data.productCategory in ['Paraffin', 'Topping', 'Structure', 'Other'])
+        && data.protocol in ['Glide', 'Kick']
+        && data.technique in ['Skate', 'Classic', 'Mixed']
+        && data.isBlindTest is bool
+        && (!('airTemp' in data) || data.airTemp == null || (data.airTemp is number && data.airTemp >= -50 && data.airTemp <= 35))
+        && (!('snowTemp' in data) || data.snowTemp == null || (data.snowTemp is number && data.snowTemp >= -50 && data.snowTemp <= 20))
+        && (!('humidity' in data) || data.humidity == null || (data.humidity is number && data.humidity >= 0 && data.humidity <= 100))
+        && data.snowType is string && data.snowType.size() >= 1 && data.snowType.size() <= 60
+        && (!('grainShape' in data) || data.grainShape == null || (data.grainShape is string && data.grainShape.size() <= 40))
+        && (!('trackState' in data) || data.trackState == null || (data.trackState is string && data.trackState.size() <= 40))
+        && data.winningLabel is string && data.winningLabel.size() >= 1 && data.winningLabel.size() <= 120
+        && (!('winningGrind' in data) || data.winningGrind == null || (data.winningGrind is string && data.winningGrind.size() <= 60))
+        && (!('winningConstruction' in data) || data.winningConstruction == null || (data.winningConstruction is string && data.winningConstruction.size() <= 40))
+        && data.entries is list && data.entries.size() >= 1 && data.entries.size() <= 24
+        && data.entries[0] is map
+        && data.visibility == 'community'
+        && data.createdAt is timestamp;
+    }
+
+    // --- COLLECTION RULES ---
+
+    // Private User Profile (PII isolated strictly to owner)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwnerUid(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isOwnerUid(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwnerUid(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'teamId', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // Invite Codes (single-doc get only; no listing/scraping)
+    match /inviteCodes/{code} {
+      allow get: if isVerified() && isValidCode(code);
+      allow list: if false;
+      allow create: if isVerified()
+        && isValidCode(code)
+        && isValidInviteCode(incoming(), code)
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && existsAfter(/databases/$(database)/documents/teams/$(incoming().teamId));
+      allow update: if false;
+      allow delete: if isVerified()
+        && isValidCode(code)
+        && existing().ownerUid == request.auth.uid;
+    }
+
+    // Teams Workspace
+    match /teams/{teamId} {
+      allow get: if isValidId(teamId) && isTeamMember(teamId);
+      allow list: if false;
+      allow create: if isVerified()
+        && isValidId(teamId)
+        && isValidTeam(incoming(), teamId)
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid));
+      allow update: if isVerified()
+        && isValidId(teamId)
+        && isValidTeam(incoming(), teamId)
+        && incoming().id == existing().id
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isTeamOwner(teamId) && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'inviteCode', 'waxInventory', 'updatedAt'])) ||
+          (isTeamMember(teamId) && incoming().diff(existing()).affectedKeys().hasOnly(['waxInventory', 'updatedAt']))
+        );
+      allow delete: if isValidId(teamId) && isTeamOwner(teamId);
+
+      // Authoritative Team Membership Subcollection
+      match /members/{memberUid} {
+        allow get: if isValidId(teamId) && isValidId(memberUid) && isTeamMember(teamId);
+        allow list: if isValidId(teamId) && isTeamMember(teamId);
+        allow create: if isVerified()
+          && isValidId(teamId)
+          && isValidId(memberUid)
+          && memberUid == request.auth.uid
+          && isValidMember(incoming(), memberUid)
+          && incoming().joinedAt == request.time
+          && (
+            (incoming().role == 'owner'
+              && existsAfter(/databases/$(database)/documents/teams/$(teamId))
+              && getAfter(/databases/$(database)/documents/teams/$(teamId)).data.ownerUid == request.auth.uid
+              && getAfter(/databases/$(database)/documents/teams/$(teamId)).data.inviteCode == incoming().inviteCode) ||
+            (incoming().role == 'tech'
+              && exists(/databases/$(database)/documents/teams/$(teamId))
+              && get(/databases/$(database)/documents/teams/$(teamId)).data.inviteCode == incoming().inviteCode)
+          );
+        allow update: if false;
+        allow delete: if isVerified()
+          && isValidId(teamId)
+          && isValidId(memberUid)
+          && (memberUid == request.auth.uid || isTeamOwner(teamId));
+      }
+
+      // Athletes Subcollection
+      match /athletes/{athleteId} {
+        allow get: if isValidId(teamId) && isValidId(athleteId) && isTeamMember(teamId);
+        allow list: if isValidId(teamId) && isTeamMember(teamId);
+        allow create: if isVerified()
+          && isValidId(teamId)
+          && isValidId(athleteId)
+          && isValidAthlete(incoming(), athleteId, teamId)
+          && incoming().createdAt == request.time
+          && isTeamMember(teamId);
+        allow update: if isVerified()
+          && isValidId(teamId)
+          && isValidId(athleteId)
+          && isValidAthlete(incoming(), athleteId, teamId)
+          && incoming().id == existing().id
+          && incoming().team == existing().team
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'avatar_initials'])
+          && isTeamMember(teamId);
+        allow delete: if isValidId(teamId) && isValidId(athleteId) && isTeamMember(teamId);
+      }
+
+      // Testers Subcollection
+      match /testers/{testerId} {
+        allow get: if isValidId(teamId) && isValidId(testerId) && isTeamMember(teamId);
+        allow list: if isValidId(teamId) && isTeamMember(teamId);
+        allow create: if isVerified()
+          && isValidId(teamId)
+          && isValidId(testerId)
+          && isValidTester(incoming(), testerId, teamId)
+          && incoming().createdAt == request.time
+          && isTeamMember(teamId);
+        allow update: if isVerified()
+          && isValidId(teamId)
+          && isValidId(testerId)
+          && isValidTester(incoming(), testerId, teamId)
+          && incoming().id == existing().id
+          && incoming().team == existing().team
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'initials'])
+          && isTeamMember(teamId);
+        allow delete: if isValidId(teamId) && isValidId(testerId) && isTeamMember(teamId);
+      }
+
+      // Skis Subcollection
+      match /skis/{skiId} {
+        allow get: if isValidId(teamId) && isValidId(skiId) && isTeamMember(teamId);
+        allow list: if isValidId(teamId) && isTeamMember(teamId);
+        allow create: if isVerified()
+          && isValidId(teamId)
+          && isValidId(skiId)
+          && isValidSki(incoming(), skiId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isTeamMember(teamId);
+        allow update: if isVerified()
+          && isValidId(teamId)
+          && isValidId(skiId)
+          && isValidSki(incoming(), skiId)
+          && incoming().id == existing().id
+          && incoming().created_at == existing().created_at
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'nickname', 'owner_id', 'brand', 'model', 'technique', 'construction',
+            'grind', 'structure', 'is_active', 'fa', 'hr', 'p1', 'p2', 'updatedAt'
+          ])
+          && isTeamMember(teamId);
+        allow delete: if isValidId(teamId) && isValidId(skiId) && isTeamMember(teamId);
+      }
+
+      // Sessions Subcollection
+      match /sessions/{sessionId} {
+        allow get: if isValidId(teamId) && isValidId(sessionId) && isTeamMember(teamId);
+        allow list: if isValidId(teamId) && isTeamMember(teamId);
+        allow create: if isVerified()
+          && isValidId(teamId)
+          && isValidId(sessionId)
+          && isValidSession(incoming(), sessionId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isTeamMember(teamId);
+        allow update: if isVerified()
+          && isValidId(teamId)
+          && isValidId(sessionId)
+          && isValidSession(incoming(), sessionId)
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'date', 'location', 'session_type', 'product_category', 'test_mode',
+            'protocol', 'tester_name', 'air_temp', 'snow_temp', 'humidity',
+            'snow_type', 'grain_shape', 'track_state', 'notes', 'results', 'updatedAt'
+          ])
+          && isTeamMember(teamId);
+        allow delete: if isValidId(teamId) && isValidId(sessionId) && isTeamMember(teamId);
+      }
+    }
+
+    // --- OPEN GLIDE NETWORK (SERVER-ENFORCED GIVE-TO-GET) ---
+
+    // Contributor Ledger (Owner-only read, atomically tied to real communityTests write)
+    match /communityContributors/{userId} {
+      allow get: if isValidId(userId) && isOwnerUid(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isOwnerUid(userId)
+        && isValidCommunityContributor(incoming(), userId)
+        && incoming().contributionCount == 1
+        && incoming().firstContributedAt == request.time
+        && incoming().lastContributedAt == request.time
+        && existsAfter(/databases/$(database)/documents/communityTests/$(incoming().lastTestId))
+        && getAfter(/databases/$(database)/documents/communityTests/$(incoming().lastTestId)).data.contributorUid == request.auth.uid;
+      allow update: if isValidId(userId)
+        && isOwnerUid(userId)
+        && isValidCommunityContributor(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().firstContributedAt == existing().firstContributedAt
+        && incoming().lastContributedAt == request.time
+        && (
+          (incoming().diff(existing()).affectedKeys().hasOnly(['alias', 'region', 'contributionCount', 'lastTestId', 'lastContributedAt'])
+            && incoming().contributionCount == existing().contributionCount + 1
+            && existsAfter(/databases/$(database)/documents/communityTests/$(incoming().lastTestId))
+            && getAfter(/databases/$(database)/documents/communityTests/$(incoming().lastTestId)).data.contributorUid == request.auth.uid) ||
+          (incoming().diff(existing()).affectedKeys().hasOnly(['alias', 'region', 'lastContributedAt'])
+            && incoming().contributionCount == existing().contributionCount)
+        );
+      allow delete: if false;
+    }
+
+    // Live Anonymized Stadium Teasers (Non-secret metadata preview for verified Google users)
+    match /communityTeasers/{testId} {
+      allow get: if isVerified() && isValidId(testId) && existing().visibility == 'teaser';
+      allow list: if isVerified() && existing().visibility == 'teaser';
+      allow create: if isVerified()
+        && isValidId(testId)
+        && isValidCommunityTeaser(incoming(), testId)
+        && incoming().contributorUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && existsAfter(/databases/$(database)/documents/communityTests/$(testId));
+      allow update: if false;
+      allow delete: if isVerified()
+        && isValidId(testId)
+        && existing().contributorUid == request.auth.uid;
+    }
+
+    // Full Anonymized Community Tests (Strictly gated to verified Give-to-Get contributors)
+    match /communityTests/{testId} {
+      allow get: if isCommunityContributor() && isValidId(testId) && existing().visibility == 'community';
+      allow list: if isCommunityContributor() && existing().visibility == 'community';
+      allow create: if isVerified()
+        && isValidId(testId)
+        && isValidCommunityTest(incoming(), testId)
+        && incoming().contributorUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && existsAfter(/databases/$(database)/documents/communityContributors/$(request.auth.uid))
+        && existsAfter(/databases/$(database)/documents/communityTeasers/$(testId));
+      allow update: if false;
+      allow delete: if isVerified()
+        && isValidId(testId)
+        && existing().contributorUid == request.auth.uid;
+    }
+  }
+}
+

@@ -1,0 +1,1043 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  Printer,
+  Mountain,
+  Sliders,
+  Trophy,
+  GitCompare,
+  Sparkles,
+  ChevronRight,
+  CheckCircle2,
+  AlertCircle,
+  Layers,
+  Droplets,
+  FlaskConical,
+  CloudSnow,
+  Wind,
+  RefreshCw,
+  Briefcase,
+  Wrench,
+} from 'lucide-react';
+import { Athlete, Ski, TeamProfile, TestSession } from '../types';
+import {
+  VENUE_PRESETS,
+  RacePredictionParams,
+  run2027Prediction,
+} from '../src/lib/analyticsEngine';
+import {
+  fetchVenueHourlyForecast,
+  HourlyForecastSlot,
+  VenueForecastResponse,
+} from '../src/lib/weatherService';
+import { useI18n } from '../src/lib/i18n';
+import { buildRaceStrategyPrompt } from '../src/lib/aiBridgeService';
+import { Card } from './Card';
+import { RangeSlider } from './RangeSlider';
+import { AiBridgeModal } from './AiBridgeModal';
+
+interface RaceLab2027Props {
+  skis: Ski[];
+  sessions: TestSession[];
+  athletes: Athlete[];
+  selectedAthleteId: string;
+  teamProfile: TeamProfile | null;
+  onSelectSki: (id: string) => void;
+  onCompareSkis: (ids: string[]) => void;
+  onPackTopSkisToBag?: (payload: { venue: string; raceDate: string; skiIds: string[] }) => void;
+  presetConditions?: {
+    location: string;
+    airTemp: number | null;
+    snowTemp: number | null;
+    humidity: number | null;
+  } | null;
+}
+
+export const RaceLab2027: React.FC<RaceLab2027Props> = ({
+  skis,
+  sessions,
+  athletes,
+  selectedAthleteId,
+  teamProfile,
+  onSelectSki,
+  onCompareSkis,
+  onPackTopSkisToBag,
+  presetConditions,
+}) => {
+  const { lang, t } = useI18n();
+  const [aiBriefOpen, setAiBriefOpen] = useState(false);
+  const [params, setParams] = useState<RacePredictionParams>({
+    venuePresetId: 'falun-2027',
+    customVenue: '',
+    airTemp: VENUE_PRESETS[0].defaultAirTemp,
+    snowTemp: VENUE_PRESETS[0].defaultSnowTemp,
+    humidity: VENUE_PRESETS[0].defaultHumidity,
+    grainShape: VENUE_PRESETS[0].defaultGrain,
+    trackState: VENUE_PRESETS[0].defaultTrack,
+    techniques: ['Skate', 'Classic'],
+    athleteId: selectedAthleteId,
+    target: 'Ski',
+    productCategory: 'All',
+    minTests: 1,
+    recencyHalfLifeDays: 365,
+    onlyCurrentGrind: true,
+  });
+
+  // Live Open-Meteo Hourly Venue Forecast state
+  const [forecast, setForecast] = useState<VenueForecastResponse | null>(null);
+  const [forecastLoading, setForecastLoading] = useState(false);
+  const [forecastError, setForecastError] = useState<string | null>(null);
+  const [selectedDayIdx, setSelectedDayIdx] = useState(0);
+  const [selectedSlotIso, setSelectedSlotIso] = useState<string | null>(null);
+
+  // Keep athleteId synchronized when global selector changes unless user overrides
+  const effectiveParams = useMemo<RacePredictionParams>(
+    () => ({
+      ...params,
+      athleteId: selectedAthleteId,
+    }),
+    [params, selectedAthleteId]
+  );
+
+  const activePreset = useMemo(
+    () => VENUE_PRESETS.find((v) => v.id === params.venuePresetId) || VENUE_PRESETS[0],
+    [params.venuePresetId]
+  );
+
+  useEffect(() => {
+    if (!presetConditions) return;
+    const match = VENUE_PRESETS.find((v) =>
+      presetConditions.location.toLowerCase().includes(v.name.split('—')[0].trim().toLowerCase())
+    );
+    setParams((prev) => ({
+      ...prev,
+      venuePresetId: match ? match.id : 'custom',
+      customVenue: match ? '' : presetConditions.location,
+      airTemp:
+        typeof presetConditions.airTemp === 'number' ? presetConditions.airTemp : prev.airTemp,
+      snowTemp:
+        typeof presetConditions.snowTemp === 'number' ? presetConditions.snowTemp : prev.snowTemp,
+      humidity:
+        typeof presetConditions.humidity === 'number' ? presetConditions.humidity : prev.humidity,
+    }));
+  }, [presetConditions]);
+
+  // Fetch live hourly Open-Meteo forecast whenever the venue preset changes
+  useEffect(() => {
+    let cancelled = false;
+    if (activePreset.id === 'custom') {
+      setForecast(null);
+      setForecastError(null);
+      return;
+    }
+    setForecastLoading(true);
+    setForecastError(null);
+    setSelectedDayIdx(0);
+    setSelectedSlotIso(null);
+
+    fetchVenueHourlyForecast(activePreset.id, activePreset.lat, activePreset.lon)
+      .then((res) => {
+        if (!cancelled) setForecast(res);
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setForecastError(err instanceof Error ? err.message : 'Forecast unavailable offline.');
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setForecastLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activePreset.id, activePreset.lat, activePreset.lon]);
+
+  const applyForecastSlot = (slot: HourlyForecastSlot) => {
+    setSelectedSlotIso(slot.isoTime);
+    setParams((prev) => ({
+      ...prev,
+      airTemp: Math.max(-25, Math.min(8, Math.round(slot.airTemp * 2) / 2)),
+      snowTemp: Math.max(-25, Math.min(2, Math.round(slot.estimatedSnowTemp * 2) / 2)),
+      humidity: Math.max(25, Math.min(100, slot.humidity)),
+      grainShape: slot.derivedGrain,
+      trackState: slot.derivedTrack,
+    }));
+  };
+
+  const handleSelectPreset = (presetId: string) => {
+    const preset = VENUE_PRESETS.find((v) => v.id === presetId);
+    if (!preset) return;
+    setParams((prev) => ({
+      ...prev,
+      venuePresetId: preset.id,
+      airTemp: preset.defaultAirTemp,
+      snowTemp: preset.defaultSnowTemp,
+      humidity: preset.defaultHumidity,
+      grainShape: preset.defaultGrain,
+      trackState: preset.defaultTrack,
+    }));
+  };
+
+  const results = useMemo(
+    () => run2027Prediction(skis, sessions, effectiveParams),
+    [skis, sessions, effectiveParams]
+  );
+
+  // Also precompute Top Grinds & Top Products for the Printable Race-Day Brief
+  const printBriefGrinds = useMemo(
+    () => run2027Prediction(skis, sessions, { ...effectiveParams, target: 'Grind' }).slice(0, 3),
+    [skis, sessions, effectiveParams]
+  );
+  const printBriefProducts = useMemo(
+    () => run2027Prediction(skis, sessions, { ...effectiveParams, target: 'Product' }).slice(0, 3),
+    [skis, sessions, effectiveParams]
+  );
+  const printBriefSkis = useMemo(
+    () => run2027Prediction(skis, sessions, { ...effectiveParams, target: 'Ski' }).slice(0, 6),
+    [skis, sessions, effectiveParams]
+  );
+
+  const topResult = results[0];
+  const topSkiIds = useMemo(
+    () =>
+      results
+        .filter((r) => r.target === 'Ski' && r.ski)
+        .slice(0, 3)
+        .map((r) => r.id),
+    [results]
+  );
+
+  const athleteLabel =
+    selectedAthleteId === 'ALL'
+      ? lang === 'no'
+        ? 'Alle utøvere'
+        : 'All Athletes'
+      : athletes.find((a) => a.id === selectedAthleteId)?.name || 'Selected Athlete';
+
+  const activeForecastDay = forecast?.days[selectedDayIdx] || forecast?.days[0] || null;
+
+  return (
+    <div className="space-y-6">
+      {/* Screen Header */}
+      <div className="no-print flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <p className="text-xs font-mono uppercase tracking-[0.14em] text-[#0066FF] dark:text-[#00D2FF] font-semibold">
+            {t('racelab.kicker')}
+          </p>
+          <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight mt-0.5">
+            {t('racelab.title')}
+          </h1>
+          <p className="text-sm text-[#475569] dark:text-[#94A3B8] mt-0.5">
+            {t('racelab.subtitle')}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {onPackTopSkisToBag && printBriefSkis.length > 0 && (
+            <button
+              type="button"
+              onClick={() =>
+                onPackTopSkisToBag({
+                  venue: activePreset.name.split('—')[0].trim(),
+                  raceDate:
+                    activeForecastDay?.dateKey || new Date().toISOString().split('T')[0],
+                  skiIds: printBriefSkis.slice(0, 6).map((s) => s.id),
+                })
+              }
+              className="h-10 px-3.5 rounded-lg border border-[#059669]/40 bg-[#059669]/10 hover:bg-[#059669]/15 text-[#059669] dark:text-[#10B981] text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Briefcase size={15} /> {t('racelab.addToBag')} ({Math.min(6, printBriefSkis.length)})
+            </button>
+          )}
+          {params.target === 'Ski' && topSkiIds.length >= 2 && (
+            <button
+              type="button"
+              onClick={() => onCompareSkis(topSkiIds)}
+              className="h-10 px-3.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-white dark:bg-[#111827] hover:border-[#0066FF]/50 dark:hover:border-[#00D2FF]/50 text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <GitCompare size={15} /> {t('racelab.compareTop')} {topSkiIds.length}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setAiBriefOpen(true)}
+            className="h-10 px-3.5 rounded-lg border border-[#0066FF]/40 bg-[#0066FF]/10 hover:bg-[#0066FF]/15 text-[#0066FF] dark:text-[#00D2FF] text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <Sparkles size={15} /> {lang === 'no' ? 'AI Rennbrief' : 'AI Wax Brief'}
+          </button>
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="h-10 px-4 rounded-lg bg-[#0066FF] hover:bg-[#0052CC] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <Printer size={15} /> {t('racelab.printBrief')}
+          </button>
+        </div>
+      </div>
+
+      {aiBriefOpen && (
+        <AiBridgeModal
+          mode="strategy"
+          promptText={buildRaceStrategyPrompt({
+            venue:
+              params.venuePresetId === 'custom' && params.customVenue
+                ? params.customVenue
+                : activePreset.name,
+            airTemp: params.airTemp,
+            snowTemp: params.snowTemp,
+            humidity: params.humidity,
+            grainShape: params.grainShape,
+            trackState: params.trackState,
+            topSkis: printBriefSkis.slice(0, 5).map((s) => ({
+              label: s.label,
+              grind: s.ski?.grind || 'Base',
+              construction: s.ski?.construction || 'Universal',
+              score: Math.round(s.finalScore),
+              tests: s.sampleCount,
+            })),
+            topProducts: printBriefProducts.slice(0, 5).map((p) => ({
+              label: p.label,
+              score: Math.round(p.finalScore),
+              tests: p.sampleCount,
+            })),
+            lang,
+          })}
+          onClose={() => setAiBriefOpen(false)}
+        />
+      )}
+
+      {/* Venue Preset Strip */}
+      <div className="no-print space-y-2">
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+          {VENUE_PRESETS.map((v) => {
+            const active = v.id === params.venuePresetId;
+            return (
+              <button
+                key={v.id}
+                type="button"
+                onClick={() => handleSelectPreset(v.id)}
+                className={`h-9 px-3.5 rounded-lg text-xs font-semibold border transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 cursor-pointer ${
+                  active
+                    ? 'bg-[#0E1726] dark:bg-[#00D2FF] text-white dark:text-[#0B0F17] border-[#0E1726] dark:border-[#00D2FF]'
+                    : 'bg-white dark:bg-[#111827] text-[#475569] dark:text-[#94A3B8] border-[#E2E8F0] dark:border-[#1E293B] hover:border-[#0066FF]/50'
+                }`}
+              >
+                {v.id === 'falun-2027' && <Trophy size={13} />}
+                {v.name.split('—')[0].trim()}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Selected Venue Context Strip */}
+        <div className="px-4 py-3 rounded-xl bg-white dark:bg-[#111827] border border-[#E2E8F0] dark:border-[#1E293B] flex flex-col md:flex-row md:items-center justify-between gap-2 text-xs">
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+            <span className="font-bold text-[#0E1726] dark:text-[#F1F5F9] inline-flex items-center gap-1.5">
+              <Mountain size={14} className="text-[#0066FF] dark:text-[#00D2FF]" />
+              {activePreset.name} ({activePreset.country})
+            </span>
+            <span className="text-[#94A3B8]">·</span>
+            <span className="font-mono text-[#475569] dark:text-[#94A3B8]">
+              {activePreset.elevationM}m
+            </span>
+            {activePreset.eventTag && (
+              <>
+                <span className="text-[#94A3B8]">·</span>
+                <span className="font-semibold text-[#0066FF] dark:text-[#00D2FF]">
+                  {activePreset.eventTag}
+                </span>
+              </>
+            )}
+          </div>
+          <p className="text-[#475569] dark:text-[#94A3B8]">{activePreset.climateSummary}</p>
+        </div>
+
+        {/* Live Hourly Open-Meteo Venue Forecast Strip */}
+        {activePreset.id !== 'custom' && (
+          <div className="p-4 rounded-xl bg-white dark:bg-[#111827] border border-[#E2E8F0] dark:border-[#1E293B] space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <CloudSnow size={16} className="text-[#0066FF] dark:text-[#00D2FF] shrink-0" />
+                <div>
+                  <div className="text-xs font-bold flex items-center gap-2">
+                    <span>
+                      {t('racelab.weatherTitle')} · {activePreset.name.split('—')[0].trim()}
+                    </span>
+                    {forecast?.fromCache && (
+                      <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#F7F9FC] dark:bg-[#161F30] text-[#64748B]">
+                        cached
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-[#475569] dark:text-[#94A3B8]">
+                    {t('racelab.weatherSubtitle')}
+                  </p>
+                </div>
+              </div>
+
+              {forecast && forecast.days.length > 0 && (
+                <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
+                  {forecast.days.map((d, idx) => (
+                    <button
+                      key={d.dateKey}
+                      type="button"
+                      onClick={() => setSelectedDayIdx(idx)}
+                      className={`px-2.5 py-1 rounded-md text-[11px] font-mono font-semibold whitespace-nowrap border transition-colors cursor-pointer ${
+                        selectedDayIdx === idx
+                          ? 'bg-[#0066FF] dark:bg-[#00D2FF] text-white dark:text-[#0B0F17] border-transparent'
+                          : 'bg-[#F7F9FC] dark:bg-[#161F30] text-[#475569] dark:text-[#94A3B8] border-[#E2E8F0] dark:border-[#1E293B]'
+                      }`}
+                    >
+                      {d.label} ({d.minTemp.toFixed(0)}°/{d.maxTemp.toFixed(0)}°)
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {forecastLoading ? (
+              <div className="flex items-center gap-2 text-xs font-mono text-[#64748B] py-2">
+                <RefreshCw size={13} className="animate-spin" />
+                {lang === 'no'
+                  ? `Henter 5-dagers timevarsel for ${activePreset.name}...`
+                  : `Fetching 5-day hourly forecast for ${activePreset.name}...`}
+              </div>
+            ) : forecastError ? (
+              <div className="text-xs font-mono text-amber-600 dark:text-amber-400">
+                {forecastError} — {lang === 'no' ? 'Bruk manuelle skyveknapper under.' : 'Use manual sliders below.'}
+              </div>
+            ) : activeForecastDay ? (
+              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
+                {activeForecastDay.slots.map((slot) => {
+                  const isSelected = selectedSlotIso === slot.isoTime;
+                  return (
+                    <button
+                      key={slot.isoTime}
+                      type="button"
+                      onClick={() => applyForecastSlot(slot)}
+                      className={`p-2.5 rounded-lg border text-left transition-all cursor-pointer ${
+                        isSelected
+                          ? 'bg-[#0066FF]/10 dark:bg-[#00D2FF]/15 border-[#0066FF] dark:border-[#00D2FF]'
+                          : 'bg-[#F7F9FC] dark:bg-[#161F30] border-[#E2E8F0] dark:border-[#1E293B] hover:border-[#0066FF]/40'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between font-mono text-[11px] font-bold">
+                        <span>{slot.hourLabel}</span>
+                        <span className="text-[#0066FF] dark:text-[#00D2FF]">
+                          {slot.airTemp > 0 ? `+${slot.airTemp}` : slot.airTemp}°C
+                        </span>
+                      </div>
+                      <div className="text-[10px] font-mono text-[#475569] dark:text-[#94A3B8] mt-1">
+                        Snø {slot.estimatedSnowTemp}° · {slot.humidity}% RH
+                      </div>
+                      <div className="flex items-center justify-between text-[10px] text-[#64748B] mt-1">
+                        <span className="truncate">{slot.derivedTrack}</span>
+                        <span className="inline-flex items-center gap-0.5 font-mono">
+                          <Wind size={9} /> {slot.windKmh}
+                        </span>
+                      </div>
+                      {slot.snowfallCm > 0 && (
+                        <div className="text-[10px] font-mono font-bold text-[#059669] dark:text-[#10B981] mt-0.5">
+                          +{slot.snowfallCm} cm snow
+                        </div>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
+          </div>
+        )}
+      </div>
+
+      {/* Main Split Grid */}
+      <div className="no-print grid grid-cols-1 lg:grid-cols-12 gap-6">
+        {/* Left: Conditions & Model Controls */}
+        <div className="lg:col-span-4 space-y-4">
+          <Card title="Forecast &amp; Snow Physics" subtitle="Tune race-morning conditions">
+            <div className="space-y-5">
+              {/* Target Mode Switch */}
+              <div>
+                <label className="block text-xs font-semibold text-[#475569] dark:text-[#94A3B8] mb-1.5">
+                  Prediction Target
+                </label>
+                <div className="grid grid-cols-3 gap-1 p-1 rounded-lg bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B]">
+                  {(['Ski', 'Grind', 'Product'] as const).map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      onClick={() => setParams((p) => ({ ...p, target: t }))}
+                      className={`py-2 rounded-md text-xs font-bold transition-colors cursor-pointer ${
+                        params.target === t
+                          ? 'bg-white dark:bg-[#0B0F17] text-[#0066FF] dark:text-[#00D2FF] border border-[#E2E8F0] dark:border-[#1E293B]'
+                          : 'text-[#475569] dark:text-[#94A3B8]'
+                      }`}
+                    >
+                      {t === 'Ski' ? 'Ski Pair' : t === 'Grind' ? 'Grind' : 'Wax / Prod'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {params.target === 'Product' && (
+                <div>
+                  <label className="block text-xs font-semibold text-[#475569] dark:text-[#94A3B8] mb-1.5">
+                    Product Category
+                  </label>
+                  <div className="grid grid-cols-4 gap-1">
+                    {(['All', 'Paraffin', 'Topping', 'Structure'] as const).map((cat) => (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => setParams((p) => ({ ...p, productCategory: cat }))}
+                        className={`py-1.5 rounded-md text-[11px] font-semibold border cursor-pointer ${
+                          params.productCategory === cat
+                            ? 'bg-[#0066FF]/10 dark:bg-[#00D2FF]/15 border-[#0066FF] dark:border-[#00D2FF] text-[#0066FF] dark:text-[#00D2FF]'
+                            : 'border-[#E2E8F0] dark:border-[#1E293B] text-[#475569] dark:text-[#94A3B8]'
+                        }`}
+                      >
+                        {cat}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {params.venuePresetId === 'custom' && (
+                <div>
+                  <label className="block text-xs font-semibold text-[#475569] dark:text-[#94A3B8] mb-1.5">
+                    Custom Venue Name (Optional Boost)
+                  </label>
+                  <input
+                    type="text"
+                    value={params.customVenue}
+                    onChange={(e) => setParams((p) => ({ ...p, customVenue: e.target.value }))}
+                    placeholder="e.g. club stadium"
+                    className="w-full h-9 px-3 rounded-lg bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B] text-xs"
+                  />
+                </div>
+              )}
+
+              <RangeSlider
+                label="Air Temperature"
+                min={-25}
+                max={8}
+                step={0.5}
+                unit="°C"
+                value={params.airTemp}
+                onChange={(val) => setParams((p) => ({ ...p, airTemp: val }))}
+              />
+
+              <RangeSlider
+                label="Snow Temperature"
+                min={-25}
+                max={2}
+                step={0.5}
+                unit="°C"
+                value={params.snowTemp}
+                onChange={(val) => setParams((p) => ({ ...p, snowTemp: val }))}
+              />
+
+              <RangeSlider
+                label="Relative Humidity"
+                min={25}
+                max={100}
+                step={1}
+                unit="%"
+                value={params.humidity}
+                onChange={(val) => setParams((p) => ({ ...p, humidity: val }))}
+              />
+
+              {/* Snow Grain */}
+              <div>
+                <label className="block text-xs font-semibold text-[#475569] dark:text-[#94A3B8] mb-1.5">
+                  Snow Grain Crystal
+                </label>
+                <div className="grid grid-cols-4 gap-1">
+                  {(['New', 'Fine', 'Coarse', 'Faceted'] as const).map((g) => (
+                    <button
+                      key={g}
+                      type="button"
+                      onClick={() => setParams((p) => ({ ...p, grainShape: g }))}
+                      className={`py-2 rounded-md text-xs font-semibold border transition-colors cursor-pointer ${
+                        params.grainShape === g
+                          ? 'bg-[#0066FF] dark:bg-[#00D2FF] text-white dark:text-[#0B0F17] border-[#0066FF] dark:border-[#00D2FF]'
+                          : 'bg-[#F7F9FC] dark:bg-[#161F30] border-[#E2E8F0] dark:border-[#1E293B] text-[#475569] dark:text-[#94A3B8]'
+                      }`}
+                    >
+                      {g}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Track State */}
+              <div>
+                <label className="block text-xs font-semibold text-[#475569] dark:text-[#94A3B8] mb-1.5">
+                  Track Surface State
+                </label>
+                <div className="grid grid-cols-5 gap-1">
+                  {(['Hard', 'Glazed', 'Soft', 'Wet', 'Powder'] as const).map((tr) => (
+                    <button
+                      key={tr}
+                      type="button"
+                      onClick={() => setParams((p) => ({ ...p, trackState: tr }))}
+                      className={`py-2 rounded-md text-[11px] font-semibold border transition-colors cursor-pointer ${
+                        params.trackState === tr
+                          ? 'bg-[#0066FF] dark:bg-[#00D2FF] text-white dark:text-[#0B0F17] border-[#0066FF] dark:border-[#00D2FF]'
+                          : 'bg-[#F7F9FC] dark:bg-[#161F30] border-[#E2E8F0] dark:border-[#1E293B] text-[#475569] dark:text-[#94A3B8]'
+                      }`}
+                    >
+                      {tr}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Technique & Statistical Guardrails */}
+              <div className="pt-3 border-t border-[#E2E8F0] dark:border-[#1E293B] space-y-4">
+                {params.target !== 'Product' && (
+                  <>
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-semibold text-[#475569] dark:text-[#94A3B8]">
+                        Technique Filter
+                      </span>
+                      <div className="flex gap-1.5">
+                        {(['Skate', 'Classic'] as const).map((tech) => {
+                          const on = params.techniques.includes(tech);
+                          return (
+                            <button
+                              key={tech}
+                              type="button"
+                              onClick={() =>
+                                setParams((p) => {
+                                  const next = on
+                                    ? p.techniques.filter((x) => x !== tech)
+                                    : [...p.techniques, tech];
+                                  return {
+                                    ...p,
+                                    techniques: next.length ? next : [tech],
+                                  };
+                                })
+                              }
+                              className={`px-3 py-1 rounded-md text-xs font-semibold border cursor-pointer ${
+                                on
+                                  ? 'bg-[#0E1726] dark:bg-[#F1F5F9] text-white dark:text-[#0B0F17] border-transparent'
+                                  : 'border-[#E2E8F0] dark:border-[#1E293B] text-[#475569] dark:text-[#94A3B8]'
+                              }`}
+                            >
+                              {tech}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-[#475569] dark:text-[#94A3B8] inline-flex items-center gap-1.5">
+                        <Wrench size={12} /> {lang === 'no' ? 'Slip-periode' : 'Grind Era'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setParams((p) => ({ ...p, onlyCurrentGrind: !p.onlyCurrentGrind }))
+                        }
+                        className={`px-2.5 py-1 rounded-md text-[11px] font-mono font-bold border transition-colors cursor-pointer ${
+                          params.onlyCurrentGrind
+                            ? 'bg-[#059669]/10 border-[#059669]/40 text-[#059669] dark:text-[#10B981]'
+                            : 'bg-[#F7F9FC] dark:bg-[#161F30] border-[#E2E8F0] dark:border-[#1E293B] text-[#475569] dark:text-[#94A3B8]'
+                        }`}
+                      >
+                        {params.onlyCurrentGrind
+                          ? t('racelab.currentGrindOnly')
+                          : t('racelab.includePreGrind')}
+                      </button>
+                    </div>
+                  </>
+                )}
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[#475569] dark:text-[#94A3B8] mb-1">
+                      Min Matched Tests
+                    </label>
+                    <select
+                      value={params.minTests}
+                      onChange={(e) =>
+                        setParams((p) => ({ ...p, minTests: Number(e.target.value) }))
+                      }
+                      className="w-full h-9 px-2.5 rounded-lg bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B] text-xs font-mono"
+                    >
+                      {[1, 2, 3, 4, 5].map((n) => (
+                        <option key={n} value={n}>
+                          ≥ {n} session{n > 1 ? 's' : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[#475569] dark:text-[#94A3B8] mb-1">
+                      Recency Half-Life
+                    </label>
+                    <select
+                      value={params.recencyHalfLifeDays}
+                      onChange={(e) =>
+                        setParams((p) => ({ ...p, recencyHalfLifeDays: Number(e.target.value) }))
+                      }
+                      className="w-full h-9 px-2.5 rounded-lg bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B] text-xs font-mono"
+                    >
+                      <option value={90}>90d (Current Form)</option>
+                      <option value={180}>180d (Season)</option>
+                      <option value={365}>365d (Balanced)</option>
+                      <option value={730}>730d (Multi-Year)</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </Card>
+        </div>
+
+        {/* Right: Ranked Race Recommendations */}
+        <div className="lg:col-span-8 space-y-5">
+          {!topResult ? (
+            <Card>
+              <div className="py-12 text-center space-y-3">
+                <Sliders size={28} className="mx-auto text-[#94A3B8]" />
+                <h3 className="font-display text-lg font-bold">
+                  No Matched {params.target} Candidates
+                </h3>
+                <p className="text-sm text-[#475569] dark:text-[#94A3B8] max-w-md mx-auto">
+                  Lower the minimum matched test count, broaden the temperature window, or log a{' '}
+                  {params.target === 'Product' ? 'Product Wax/Topping' : 'Fleet Glide'} session in
+                  similar conditions.
+                </p>
+              </div>
+            </Card>
+          ) : (
+            <>
+              {/* #1 Hero Race Call */}
+              <div className="bg-white dark:bg-[#111827] border-2 border-[#0066FF] dark:border-[#00D2FF] rounded-2xl p-6 space-y-5">
+                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+                  <div className="space-y-1">
+                    <p className="text-xs font-mono uppercase tracking-[0.14em] text-[#0066FF] dark:text-[#00D2FF] font-bold">
+                      #1 Race Call · {activePreset.name.split('—')[0].trim()} · {params.airTemp}°C Air / {params.snowTemp}°C Snow
+                    </p>
+                    <h2 className="font-display text-3xl font-extrabold tracking-tight">
+                      {topResult.title}
+                    </h2>
+                    <p className="text-sm font-mono text-[#475569] dark:text-[#94A3B8]">
+                      {topResult.subtitle}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-4 shrink-0">
+                    <div className="text-right">
+                      <div className="text-[11px] font-mono uppercase text-[#475569] dark:text-[#94A3B8]">
+                        Fit Index
+                      </div>
+                      <div className="font-mono text-4xl font-extrabold tabular-nums text-[#0066FF] dark:text-[#00D2FF]">
+                        {topResult.compositeScore}
+                        <span className="text-base font-normal text-[#94A3B8]">/100</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Telemetry Metrics Strip */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 border-t border-[#E2E8F0] dark:border-[#1E293B]">
+                  <div>
+                    <div className="text-[11px] font-mono text-[#475569] dark:text-[#94A3B8]">
+                      EB Z-Score
+                    </div>
+                    <div className="font-mono text-lg font-bold tabular-nums text-[#059669] dark:text-[#10B981]">
+                      {topResult.bayesianZ > 0 ? '+' : ''}
+                      {topResult.bayesianZ.toFixed(2)}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[11px] font-mono text-[#475569] dark:text-[#94A3B8]">
+                      Pairwise Elo
+                    </div>
+                    <div className="font-mono text-lg font-bold tabular-nums">{topResult.elo}</div>
+                  </div>
+                  <div>
+                    <div className="text-[11px] font-mono text-[#475569] dark:text-[#94A3B8]">
+                      Condition Match
+                    </div>
+                    <div className="font-mono text-lg font-bold tabular-nums">
+                      {topResult.avgConditionMatchPct}%
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[11px] font-mono text-[#475569] dark:text-[#94A3B8]">
+                      Confidence ({topResult.sampleCount} tests)
+                    </div>
+                    <div className="mt-1 flex items-center gap-2">
+                      <div className="flex-1 h-2 rounded-full bg-[#E2E8F0] dark:bg-[#1E293B] overflow-hidden">
+                        <div
+                          className="h-full bg-[#059669] dark:bg-[#10B981]"
+                          style={{ width: `${topResult.confidencePct}%` }}
+                        />
+                      </div>
+                      <span className="font-mono text-xs font-bold tabular-nums">
+                        {topResult.confidencePct}%
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Evidence & Physics Breakdown */}
+                {topResult.factors.length > 0 && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                    {topResult.factors.map((f) => (
+                      <div
+                        key={f.label}
+                        className="px-3.5 py-2.5 rounded-xl bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B] flex items-start gap-2.5"
+                      >
+                        {f.impact === 'positive' ? (
+                          <CheckCircle2
+                            size={15}
+                            className="text-[#059669] dark:text-[#10B981] shrink-0 mt-0.5"
+                          />
+                        ) : f.impact === 'negative' ? (
+                          <AlertCircle size={15} className="text-red-500 shrink-0 mt-0.5" />
+                        ) : (
+                          <Sparkles size={15} className="text-[#D97706] shrink-0 mt-0.5" />
+                        )}
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold">{f.label}</div>
+                          <div className="text-[11px] text-[#475569] dark:text-[#94A3B8]">
+                            {f.detail}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {topResult.ski && (
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#E2E8F0] dark:border-[#1E293B] text-xs font-mono text-[#475569] dark:text-[#94A3B8]">
+                    <span>
+                      Camber DNA: FA {topResult.ski.fa ?? '—'} · HR{' '}
+                      {topResult.ski.hr ? `${topResult.ski.hr.toFixed(1)}mm` : '—'} · P1{' '}
+                      {topResult.ski.p1 ?? '—'} · P2 {topResult.ski.p2 ?? '—'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onSelectSki(topResult.ski!.id)}
+                      className="text-[#0066FF] dark:text-[#00D2FF] font-bold hover:underline inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      Inspect Digital Twin <ChevronRight size={14} />
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* Ranked Shortlist Table */}
+              <Card
+                title={`Ranked ${
+                  params.target === 'Ski'
+                    ? 'Ski Shortlist'
+                    : params.target === 'Grind'
+                    ? 'Stone Grind Strategy'
+                    : 'Wax & Topping Ranking'
+                }`}
+                subtitle="Projected glide delta (cm) estimated from weighted Bayesian Z-Score gap vs #1"
+                noPadding
+              >
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse min-w-[640px]">
+                    <thead>
+                      <tr className="border-b border-[#E2E8F0] dark:border-[#1E293B] bg-[#F7F9FC] dark:bg-[#161F30] text-[11px] font-mono uppercase tracking-wider text-[#475569] dark:text-[#94A3B8]">
+                        <th className="py-3 px-4">Rank</th>
+                        <th className="py-3 px-4">Candidate</th>
+                        <th className="py-3 px-4">Fit</th>
+                        <th className="py-3 px-4">Proj. Lag</th>
+                        <th className="py-3 px-4">EB Z</th>
+                        <th className="py-3 px-4">Match</th>
+                        <th className="py-3 px-4">Sample</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#E2E8F0] dark:divide-[#1E293B] text-sm">
+                      {results.slice(0, 12).map((item, idx) => (
+                        <tr
+                          key={item.id}
+                          onClick={() => item.ski && onSelectSki(item.ski.id)}
+                          className={`transition-colors ${
+                            item.ski
+                              ? 'hover:bg-[#F7F9FC] dark:hover:bg-[#161F30]/70 cursor-pointer'
+                              : ''
+                          }`}
+                        >
+                          <td className="py-3 px-4 font-mono font-bold tabular-nums">
+                            {idx === 0 ? (
+                              <span className="text-[#0066FF] dark:text-[#00D2FF]">#1</span>
+                            ) : (
+                              `#${idx + 1}`
+                            )}
+                          </td>
+                          <td className="py-3 px-4">
+                            <div className="font-bold text-[#0E1726] dark:text-[#F1F5F9]">
+                              {item.title}
+                            </div>
+                            <div className="text-xs font-mono text-[#475569] dark:text-[#94A3B8]">
+                              {item.subtitle}
+                            </div>
+                          </td>
+                          <td className="py-3 px-4 font-mono font-bold tabular-nums">
+                            {item.compositeScore}
+                          </td>
+                          <td className="py-3 px-4 font-mono tabular-nums">
+                            {idx === 0 ? (
+                              <span className="text-[#059669] dark:text-[#10B981] font-bold">
+                                LEAD
+                              </span>
+                            ) : (
+                              <span className="text-[#475569] dark:text-[#94A3B8]">
+                                +{item.projectedLagCm} cm
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-3 px-4 font-mono tabular-nums">
+                            {item.bayesianZ > 0 ? '+' : ''}
+                            {item.bayesianZ.toFixed(2)}
+                          </td>
+                          <td className="py-3 px-4 font-mono text-xs tabular-nums text-[#475569] dark:text-[#94A3B8]">
+                            {item.avgConditionMatchPct}%
+                          </td>
+                          <td className="py-3 px-4 font-mono text-xs tabular-nums text-[#475569] dark:text-[#94A3B8]">
+                            {item.sampleCount}T · {item.confidencePct}%
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </Card>
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* PRINT-ONLY RACE-DAY WAX CABIN BRIEF */}
+      <div className="hidden print-only space-y-6 text-[#0E1726]">
+        <div className="flex items-start justify-between border-b-2 border-[#0E1726] pb-3">
+          <div>
+            <div className="font-mono text-xs uppercase tracking-widest font-bold">
+              GodGlid 2027 · Race-Day Wax Cabin Brief
+            </div>
+            <h1 className="font-display text-2xl font-extrabold mt-1">
+              {activePreset.name} ({activePreset.country})
+            </h1>
+            <div className="text-xs font-mono mt-1">
+              Team: {teamProfile?.name || 'Service Team'} · Athlete: {athleteLabel} · Printed:{' '}
+              {new Date().toLocaleDateString()}
+            </div>
+          </div>
+          <div className="text-right font-mono text-xs space-y-0.5">
+            <div>
+              Air: <strong>{params.airTemp}°C</strong> / Snow: <strong>{params.snowTemp}°C</strong>
+            </div>
+            <div>
+              Humidity: <strong>{params.humidity}%</strong> · Elev:{' '}
+              <strong>{activePreset.elevationM}m</strong>
+            </div>
+            <div>
+              Grain: <strong>{params.grainShape}</strong> · Track:{' '}
+              <strong>{params.trackState}</strong>
+            </div>
+          </div>
+        </div>
+
+        <div className="space-y-2">
+          <h2 className="font-display text-sm font-extrabold uppercase tracking-wider flex items-center gap-1.5">
+            <Layers size={14} /> Priority Ski Shortlist (Top 6)
+          </h2>
+          <table className="w-full text-left border-collapse text-xs font-mono border border-[#CBD5E1]">
+            <thead>
+              <tr className="bg-[#F1F5F9] border-b border-[#CBD5E1]">
+                <th className="py-2 px-2">#</th>
+                <th className="py-2 px-2">Ski Pair</th>
+                <th className="py-2 px-2">Grind / Constr.</th>
+                <th className="py-2 px-2">FA / HR / P1-P2</th>
+                <th className="py-2 px-2">Fit</th>
+                <th className="py-2 px-2">EB Z</th>
+                <th className="py-2 px-2">Elo</th>
+                <th className="py-2 px-2">Lag</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#CBD5E1]">
+              {printBriefSkis.map((item, idx) => (
+                <tr key={item.id}>
+                  <td className="py-2 px-2 font-bold">{idx + 1}</td>
+                  <td className="py-2 px-2 font-bold">{item.title}</td>
+                  <td className="py-2 px-2">
+                    {item.ski?.grind || 'Base'} · {item.ski?.construction || 'Univ'}
+                  </td>
+                  <td className="py-2 px-2">
+                    {item.ski?.fa ?? '—'} / {item.ski?.hr ? `${item.ski.hr.toFixed(1)}` : '—'} /{' '}
+                    {item.ski?.p1 ?? '—'}-{item.ski?.p2 ?? '—'}
+                  </td>
+                  <td className="py-2 px-2 font-bold">{item.compositeScore}</td>
+                  <td className="py-2 px-2">{item.bayesianZ.toFixed(2)}</td>
+                  <td className="py-2 px-2">{item.elo}</td>
+                  <td className="py-2 px-2">{idx === 0 ? 'LEAD' : `+${item.projectedLagCm}cm`}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="grid grid-cols-2 gap-4">
+          <div className="border border-[#CBD5E1] rounded-lg p-3 space-y-2">
+            <h3 className="font-display text-xs font-extrabold uppercase tracking-wider flex items-center gap-1.5">
+              <Droplets size={13} /> Top Stone Grinds
+            </h3>
+            {printBriefGrinds.length === 0 ? (
+              <p className="text-xs font-mono">No matched grinds.</p>
+            ) : (
+              printBriefGrinds.map((g, i) => (
+                <div key={g.id} className="flex justify-between text-xs font-mono">
+                  <span>
+                    {i + 1}. <strong>{g.title}</strong> ({g.subtitle})
+                  </span>
+                  <span>Fit {g.compositeScore}</span>
+                </div>
+              ))
+            )}
+          </div>
+
+          <div className="border border-[#CBD5E1] rounded-lg p-3 space-y-2">
+            <h3 className="font-display text-xs font-extrabold uppercase tracking-wider flex items-center gap-1.5">
+              <FlaskConical size={13} /> Top Wax &amp; Toppings
+            </h3>
+            {printBriefProducts.length === 0 ? (
+              <p className="text-xs font-mono">No product sessions logged yet.</p>
+            ) : (
+              printBriefProducts.map((p, i) => (
+                <div key={p.id} className="flex justify-between text-xs font-mono">
+                  <span>
+                    {i + 1}. <strong>{p.title}</strong>
+                  </span>
+                  <span>Fit {p.compositeScore}</span>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+
+        <div className="border border-[#CBD5E1] rounded-lg p-3 space-y-4">
+          <div className="text-xs font-mono uppercase font-bold">
+            Race Morning Sign-Off &amp; Final Hand Structure / Kick Layer
+          </div>
+          <div className="grid grid-cols-3 gap-4 pt-4 text-xs font-mono">
+            <div className="border-t border-[#94A3B8] pt-1">Selected Race Pair #</div>
+            <div className="border-t border-[#94A3B8] pt-1">Final Hand Structure</div>
+            <div className="border-t border-[#94A3B8] pt-1">Head Wax Tech Signature</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

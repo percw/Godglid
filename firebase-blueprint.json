@@ -1,0 +1,251 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated technician profile with team assignment.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "teamId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "createdAt", "updatedAt"]
+    },
+    "Team": {
+      "title": "Team",
+      "description": "Shared wax-truck and ski-service team workspace.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "inviteCode": { "type": "string", "minLength": 6, "maxLength": 12, "pattern": "^[A-Z0-9]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "waxInventory": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "inviteCode", "ownerUid", "createdAt", "updatedAt"]
+    },
+    "TeamMember": {
+      "title": "TeamMember",
+      "description": "Membership record granting access to a team workspace.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "role": { "type": "string", "enum": ["owner", "tech"] },
+        "inviteCode": { "type": "string", "minLength": 6, "maxLength": 12, "pattern": "^[A-Z0-9]+$" },
+        "joinedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "role", "inviteCode", "joinedAt"]
+    },
+    "InviteCode": {
+      "title": "InviteCode",
+      "description": "Direct lookup mapping an uppercase invite code to a teamId.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "minLength": 6, "maxLength": 12, "pattern": "^[A-Z0-9]+$" },
+        "teamId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teamName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "teamId", "teamName", "ownerUid", "createdAt"]
+    },
+    "Athlete": {
+      "title": "Athlete",
+      "description": "Skier assigned to a team roster.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "avatar_initials": { "type": "string", "minLength": 1, "maxLength": 4 },
+        "team": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "avatar_initials", "team", "createdAt"]
+    },
+    "Tester": {
+      "title": "Tester",
+      "description": "Wax technician or test skier in the team pool.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "initials": { "type": "string", "minLength": 1, "maxLength": 4 },
+        "team": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "initials", "team", "createdAt"]
+    },
+    "Ski": {
+      "title": "Ski",
+      "description": "Individual cross-country ski pair with camber DNA specs.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "nickname": { "type": "string", "maxLength": 80 },
+        "owner_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "brand": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "model": { "type": "string", "maxLength": 80 },
+        "technique": { "type": "string", "enum": ["Skate", "Classic"] },
+        "construction": { "type": "string", "enum": ["Cold", "Warm", "Universal", "Wet", "Unknown"] },
+        "grind": { "type": "string", "maxLength": 60 },
+        "structure": { "type": "string", "maxLength": 80 },
+        "is_active": { "type": "boolean" },
+        "fa": { "type": "number" },
+        "hr": { "type": "number" },
+        "p1": { "type": "number" },
+        "p2": { "type": "number" },
+        "created_at": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "owner_id", "brand", "technique", "construction", "is_active", "created_at", "createdAt", "updatedAt"]
+    },
+    "TestSession": {
+      "title": "TestSession",
+      "description": "Glide, kick, or product field test session with bounded run results.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "date": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "location": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "session_type": { "type": "string", "enum": ["Fleet", "Product"] },
+        "product_category": { "type": "string", "enum": ["Paraffin", "Topping", "Structure", "Other"] },
+        "test_mode": { "type": "string", "enum": ["Hardware", "Chemistry"] },
+        "protocol": { "type": "string", "enum": ["Glide", "Kick"] },
+        "tester_name": { "type": "string", "maxLength": 100 },
+        "air_temp": { "type": "number" },
+        "snow_temp": { "type": "number" },
+        "humidity": { "type": "number" },
+        "snow_type": { "type": "string", "maxLength": 80 },
+        "grain_shape": { "type": "string", "maxLength": 40 },
+        "track_state": { "type": "string", "maxLength": 40 },
+        "notes": { "type": "string", "maxLength": 2000 },
+        "results": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "date", "location", "test_mode", "results", "createdAt", "updatedAt"]
+    },
+    "CommunityContributor": {
+      "title": "CommunityContributor",
+      "description": "Non-PII contribution ledger unlocking Give-to-Get access to the Open Glide Network.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "alias": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "region": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "contributionCount": { "type": "number" },
+        "lastTestId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "firstContributedAt": { "type": "string", "format": "date-time" },
+        "lastContributedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "alias", "region", "contributionCount", "lastTestId", "firstContributedAt", "lastContributedAt"]
+    },
+    "CommunityTeaser": {
+      "title": "CommunityTeaser",
+      "description": "Publicly visible metadata preview of a shared community test without winning wax or grind details.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "contributorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "contributorAlias": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "region": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "location": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "date": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "sessionType": { "type": "string", "enum": ["Fleet", "Product"] },
+        "productCategory": { "type": "string", "enum": ["Paraffin", "Topping", "Structure", "Other"] },
+        "technique": { "type": "string", "enum": ["Skate", "Classic", "Mixed"] },
+        "airTemp": { "type": "number" },
+        "snowTemp": { "type": "number" },
+        "humidity": { "type": "number" },
+        "snowType": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "entryCount": { "type": "number" },
+        "visibility": { "type": "string", "enum": ["teaser"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "contributorUid", "contributorAlias", "region", "location", "date", "sessionType", "technique", "snowType", "entryCount", "visibility", "createdAt"]
+    },
+    "CommunityTest": {
+      "title": "CommunityTest",
+      "description": "Anonymized wax, grind, and glide test telemetry accessible to verified Give-to-Get contributors.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "contributorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "contributorAlias": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "region": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "location": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "date": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "sessionType": { "type": "string", "enum": ["Fleet", "Product"] },
+        "productCategory": { "type": "string", "enum": ["Paraffin", "Topping", "Structure", "Other"] },
+        "protocol": { "type": "string", "enum": ["Glide", "Kick"] },
+        "technique": { "type": "string", "enum": ["Skate", "Classic", "Mixed"] },
+        "isBlindTest": { "type": "boolean" },
+        "airTemp": { "type": "number" },
+        "snowTemp": { "type": "number" },
+        "humidity": { "type": "number" },
+        "snowType": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "grainShape": { "type": "string", "maxLength": 40 },
+        "trackState": { "type": "string", "maxLength": 40 },
+        "winningLabel": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "winningGrind": { "type": "string", "maxLength": 60 },
+        "winningConstruction": { "type": "string", "maxLength": 40 },
+        "entries": { "type": "array" },
+        "visibility": { "type": "string", "enum": ["community"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "contributorUid", "contributorAlias", "region", "location", "date", "sessionType", "protocol", "technique", "isBlindTest", "snowType", "winningLabel", "entries", "visibility", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private authenticated technician profile and active team pointer."
+    },
+    "/inviteCodes/{code}": {
+      "schema": { "$ref": "#/entities/InviteCode" },
+      "description": "Direct single-doc invite code lookup for joining an existing team."
+    },
+    "/teams/{teamId}": {
+      "schema": { "$ref": "#/entities/Team" },
+      "description": "Shared team workspace metadata and wax inventory."
+    },
+    "/teams/{teamId}/members/{memberUid}": {
+      "schema": { "$ref": "#/entities/TeamMember" },
+      "description": "Authoritative team membership records for Master Gate rules."
+    },
+    "/teams/{teamId}/athletes/{athleteId}": {
+      "schema": { "$ref": "#/entities/Athlete" },
+      "description": "Team athlete roster."
+    },
+    "/teams/{teamId}/testers/{testerId}": {
+      "schema": { "$ref": "#/entities/Tester" },
+      "description": "Team ski testers and technicians."
+    },
+    "/teams/{teamId}/skis/{skiId}": {
+      "schema": { "$ref": "#/entities/Ski" },
+      "description": "Team ski fleet inventory with digital twin camber specs."
+    },
+    "/teams/{teamId}/sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/TestSession" },
+      "description": "Field test sessions and run results."
+    },
+    "/communityContributors/{userId}": {
+      "schema": { "$ref": "#/entities/CommunityContributor" },
+      "description": "Contributor status unlocking Give-to-Get access to community tests."
+    },
+    "/communityTeasers/{testId}": {
+      "schema": { "$ref": "#/entities/CommunityTeaser" },
+      "description": "Live anonymized stadium teasers readable by any verified signed-in user."
+    },
+    "/communityTests/{testId}": {
+      "schema": { "$ref": "#/entities/CommunityTest" },
+      "description": "Full anonymized community wax, grind, and glide test telemetry gated to verified contributors."
+    }
+  }
+}

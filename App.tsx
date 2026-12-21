@@ -1,0 +1,1812 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  LayoutDashboard,
+  Target,
+  ClipboardPlus,
+  Warehouse,
+  History,
+  Settings,
+  Cloud,
+  Sparkles,
+  Loader2,
+  FileSpreadsheet,
+  RefreshCw,
+  Briefcase,
+  QrCode,
+  UploadCloud,
+  WifiOff,
+  Globe,
+} from 'lucide-react';
+import { onAuthStateChanged, User } from 'firebase/auth';
+
+import {
+  Athlete,
+  CommunityContributor,
+  CommunityTeaser,
+  CommunityTest,
+  RaceBag,
+  Ski,
+  TeamMember,
+  TeamProfile,
+  Tester,
+  TestSession,
+} from './types';
+import {
+  DEFAULT_WAX_INVENTORY,
+  DEMO_TEAM,
+  INITIAL_ATHLETES,
+  INITIAL_SESSIONS,
+  INITIAL_SKIS,
+  INITIAL_TESTERS,
+  STORAGE_KEYS,
+} from './db';
+import {
+  auth,
+  clearSheetsAccessToken,
+  getIsSigningIn,
+  getSheetsAccessToken,
+  signInWithGoogleWorkspace,
+  signOutWorkspace,
+  testFirestoreConnection,
+} from './src/lib/firebase';
+import {
+  addAthleteCloud,
+  addTesterCloud,
+  deleteAthleteCloud,
+  deleteSessionCloud,
+  deleteSkiCloud,
+  deleteTesterCloud,
+  loadOrCreateUserProfile,
+  regenerateInviteCodeCloud,
+  saveSessionsBatchCloud,
+  saveSkisBatchCloud,
+  subscribeTeamWorkspace,
+  updateTeamNameCloud,
+  updateWaxInventoryCloud,
+  upsertSessionCloud,
+  upsertSkiCloud,
+} from './src/lib/firestoreService';
+import {
+  getSpreadsheetUrl,
+  loadWorkspaceFromSheet,
+  SHEET_TABS,
+  SheetsAuthError,
+  syncSelectedTabsToSheet,
+} from './src/lib/googleSheetsService';
+import {
+  clearOfflineQueue,
+  getTouchedTabs,
+  loadOfflineQueue,
+  loadOfflineSnapshot,
+  OfflineQueueItem,
+  saveOfflineQueue,
+  saveOfflineSnapshot,
+  SheetTabKey,
+} from './src/lib/offlineQueue';
+import { LanguageToggle, useI18n } from './src/lib/i18n';
+import {
+  deleteOwnCommunityTest,
+  fetchCommunityTeasers,
+  fetchCommunityTests,
+  fetchMyContributorStatus,
+} from './src/lib/communityService';
+
+import { Logo } from './components/Logo';
+import { ThemeToggle } from './components/ThemeToggle';
+import { LandingPage } from './components/LandingPage';
+import { Onboarding } from './components/Onboarding';
+import { GoogleSheetsSetup } from './components/GoogleSheetsSetup';
+import { GoogleSignInButton } from './components/GoogleSignInButton';
+import { Dashboard } from './components/Dashboard';
+import { RaceLab2027 } from './components/RaceLab2027';
+import { CommunityHub } from './components/CommunityHub';
+import { PublishCommunityModal } from './components/PublishCommunityModal';
+import { SessionInput } from './components/SessionInput';
+import { RaceBagPlanner } from './components/RaceBagPlanner';
+import { FleetView } from './components/FleetView';
+import { HistoryView } from './components/HistoryView';
+import { TeamSettings } from './components/TeamSettings';
+import { SkiProfile } from './components/SkiProfile';
+import { CompareSkisModal } from './components/CompareSkisModal';
+import { TestDetailView } from './components/TestDetailView';
+import { FilterBar } from './components/FilterBar';
+import { FeedbackModal } from './components/FeedbackModal';
+import { QrScannerModal, QrStickerModal } from './components/QrToolsModal';
+import { CsvImporterModal } from './components/CsvImporterModal';
+
+type ActiveTab =
+  | 'dashboard'
+  | 'racelab'
+  | 'community'
+  | 'input'
+  | 'bags'
+  | 'fleet'
+  | 'history'
+  | 'settings';
+type BackendPreference = 'sheets' | 'firebase';
+
+const SHEET_ID_KEY = 'godglid_sheet_id_v1';
+const SHEET_TITLE_KEY = 'godglid_sheet_title_v1';
+const BACKEND_PREF_KEY = 'godglid_backend_pref_v1';
+
+const App: React.FC = () => {
+  const { lang, t } = useI18n();
+  // Dual Theme: Daylight Snow ('light') & Wax Truck ('dark')
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    try {
+      return localStorage.getItem(STORAGE_KEYS.THEME) === 'dark' ? 'dark' : 'light';
+    } catch {
+      return 'light';
+    }
+  });
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (theme === 'dark') {
+      root.classList.add('dark');
+    } else {
+      root.classList.remove('dark');
+    }
+    try {
+      localStorage.setItem(STORAGE_KEYS.THEME, theme);
+    } catch {
+      // Ignore storage failures
+    }
+  }, [theme]);
+
+  const toggleTheme = () => setTheme((t) => (t === 'dark' ? 'light' : 'dark'));
+
+  // Auth & Backend Mode State
+  const [authReady, setAuthReady] = useState(false);
+  const [user, setUser] = useState<User | null>(null);
+  const [sheetsToken, setSheetsToken] = useState<string | null>(null);
+  const [authLoading, setAuthLoading] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [isDemoMode, setIsDemoMode] = useState(false);
+
+  const [backendPref, setBackendPref] = useState<BackendPreference>(() => {
+    try {
+      return localStorage.getItem(BACKEND_PREF_KEY) === 'firebase' ? 'firebase' : 'sheets';
+    } catch {
+      return 'sheets';
+    }
+  });
+
+  // Google Sheets Connection Metadata (non-secret ID/title only — NEVER token!)
+  const [connectedSheetId, setConnectedSheetId] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem(SHEET_ID_KEY);
+    } catch {
+      return null;
+    }
+  });
+  const [connectedSheetTitle, setConnectedSheetTitle] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem(SHEET_TITLE_KEY);
+    } catch {
+      return null;
+    }
+  });
+  const [sheetLoaded, setSheetLoaded] = useState(false);
+  const [sheetLoading, setSheetLoading] = useState(false);
+  const [sheetSyncing, setSheetSyncing] = useState(false);
+  const [sheetLastSynced, setSheetLastSynced] = useState<string | null>(null);
+  const [sheetsAuthExpired, setSheetsAuthExpired] = useState(false);
+  const [showSheetSwitcher, setShowSheetSwitcher] = useState(false);
+  const [isOnline, setIsOnline] = useState<boolean>(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine : true
+  );
+  const [offlineQueue, setOfflineQueue] = useState<OfflineQueueItem[]>(() =>
+    loadOfflineQueue(
+      typeof localStorage !== 'undefined' ? localStorage.getItem(SHEET_ID_KEY) : null
+    )
+  );
+
+  // Firebase Team State
+  const [activeTeamId, setActiveTeamId] = useState<string | null>(null);
+  const [profileLoading, setProfileLoading] = useState(false);
+
+  // Domain Data State
+  const [teamProfile, setTeamProfile] = useState<TeamProfile | null>(null);
+  const [members, setMembers] = useState<TeamMember[]>([]);
+  const [athletes, setAthletes] = useState<Athlete[]>([]);
+  const [testers, setTesters] = useState<Tester[]>([]);
+  const [skis, setSkis] = useState<Ski[]>([]);
+  const [sessions, setSessions] = useState<TestSession[]>([]);
+
+  // Navigation & Modal UI State
+  const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard');
+  const [selectedAthleteId, setSelectedAthleteId] = useState<string>('ALL');
+  const [selectedLocation, setSelectedLocation] = useState<string>('All');
+  const [selectedSkiId, setSelectedSkiId] = useState<string | null>(null);
+  const [compareSkiIds, setCompareSkiIds] = useState<string[] | null>(null);
+  const [viewSessionId, setViewSessionId] = useState<string | null>(null);
+  const [qrStickerSkis, setQrStickerSkis] = useState<Ski[] | null>(null);
+  const [qrScannerCallback, setQrScannerCallback] = useState<((skiId: string) => void) | null>(
+    null
+  );
+  const [showCsvImporter, setShowCsvImporter] = useState(false);
+
+  // Open Glide Network (Give-to-Get Community) State
+  const [communityContributor, setCommunityContributor] = useState<CommunityContributor | null>(
+    null
+  );
+  const [communityTeasers, setCommunityTeasers] = useState<CommunityTeaser[]>([]);
+  const [communityTests, setCommunityTests] = useState<CommunityTest[]>([]);
+  const [communityLoading, setCommunityLoading] = useState(false);
+  const [communityError, setCommunityError] = useState<string | null>(null);
+  const [publishModalSessionId, setPublishModalSessionId] = useState<string | null | undefined>(
+    undefined
+  );
+  const [raceLabPreset, setRaceLabPreset] = useState<{
+    location: string;
+    airTemp: number | null;
+    snowTemp: number | null;
+    humidity: number | null;
+  } | null>(null);
+
+  const [feedback, setFeedback] = useState<{
+    isOpen: boolean;
+    type: 'success' | 'error' | 'warning' | 'info';
+    title: string;
+    message: string;
+    confirmLabel?: string;
+    onConfirm?: () => void;
+  }>({ isOpen: false, type: 'info', title: '', message: '' });
+
+  const refreshCommunityData = useCallback(async (uid: string | null) => {
+    if (!uid) {
+      setCommunityContributor(null);
+      setCommunityTeasers([]);
+      setCommunityTests([]);
+      setCommunityError(null);
+      return;
+    }
+    setCommunityLoading(true);
+    setCommunityError(null);
+    try {
+      const [contrib, teasers] = await Promise.all([
+        fetchMyContributorStatus(uid),
+        fetchCommunityTeasers(80),
+      ]);
+      setCommunityContributor(contrib);
+      setCommunityTeasers(teasers);
+      if (contrib && contrib.contributionCount >= 1) {
+        const tests = await fetchCommunityTests(120);
+        setCommunityTests(tests);
+      } else {
+        setCommunityTests([]);
+      }
+    } catch (err: any) {
+      setCommunityError(
+        err?.message || 'Could not load Open Glide Network data right now.'
+      );
+    } finally {
+      setCommunityLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (user?.uid && !isDemoMode) {
+      refreshCommunityData(user.uid);
+    } else {
+      setCommunityContributor(null);
+      setCommunityTeasers([]);
+      setCommunityTests([]);
+    }
+  }, [user?.uid, isDemoMode, refreshCommunityData]);
+
+  // Track browser online / offline connectivity for cold-weather stadium use
+  useEffect(() => {
+    const onOnline = () => setIsOnline(true);
+    const onOffline = () => setIsOnline(false);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, []);
+
+  // Keep offlineQueue synced when connectedSheetId changes
+  useEffect(() => {
+    setOfflineQueue(loadOfflineQueue(connectedSheetId));
+  }, [connectedSheetId]);
+
+  // Verify Firestore reachability once on boot
+  useEffect(() => {
+    testFirestoreConnection();
+  }, []);
+
+  // Load workspace from Google Sheet (read-only), with offline snapshot support
+  const fetchFromGoogleSheet = useCallback(
+    async (spreadsheetId: string, tokenOverride?: string | null, forceOverwriteDrafts = false) => {
+      const existingDrafts = loadOfflineQueue(spreadsheetId);
+      const cachedSnap = loadOfflineSnapshot(spreadsheetId);
+
+      // If offline or user has unsynced field drafts and didn't explicitly discard them, hydrate from local snapshot!
+      if (!navigator.onLine && cachedSnap) {
+        setTeamProfile(cachedSnap.teamProfile);
+        setMembers([]);
+        setAthletes(cachedSnap.athletes);
+        setTesters(cachedSnap.testers);
+        setSkis(cachedSnap.skis);
+        setSessions(cachedSnap.sessions);
+        setConnectedSheetId(cachedSnap.spreadsheetId);
+        setConnectedSheetTitle(cachedSnap.title);
+        setSheetLoaded(true);
+        return true;
+      }
+
+      if (existingDrafts.length > 0 && cachedSnap && !forceOverwriteDrafts) {
+        setTeamProfile(cachedSnap.teamProfile);
+        setMembers([]);
+        setAthletes(cachedSnap.athletes);
+        setTesters(cachedSnap.testers);
+        setSkis(cachedSnap.skis);
+        setSessions(cachedSnap.sessions);
+        setConnectedSheetId(cachedSnap.spreadsheetId);
+        setConnectedSheetTitle(cachedSnap.title);
+        setSheetLoaded(true);
+        return true;
+      }
+
+      const token = tokenOverride ?? getSheetsAccessToken() ?? sheetsToken;
+      if (!token) {
+        if (cachedSnap) {
+          setTeamProfile(cachedSnap.teamProfile);
+          setMembers([]);
+          setAthletes(cachedSnap.athletes);
+          setTesters(cachedSnap.testers);
+          setSkis(cachedSnap.skis);
+          setSessions(cachedSnap.sessions);
+          setConnectedSheetId(cachedSnap.spreadsheetId);
+          setConnectedSheetTitle(cachedSnap.title);
+          setSheetLoaded(true);
+        }
+        setSheetsAuthExpired(true);
+        return false;
+      }
+      setSheetLoading(true);
+      setSheetsAuthExpired(false);
+      try {
+        const data = await loadWorkspaceFromSheet(token, spreadsheetId);
+        setTeamProfile(data.teamProfile);
+        setMembers([]);
+        setAthletes(data.athletes);
+        setTesters(data.testers);
+        setSkis(data.skis);
+        setSessions(data.sessions);
+        setConnectedSheetId(data.spreadsheetId);
+        setConnectedSheetTitle(data.title);
+        setSheetLoaded(true);
+        setSheetLastSynced(
+          new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        );
+        if (forceOverwriteDrafts) {
+          clearOfflineQueue(spreadsheetId);
+          setOfflineQueue([]);
+        }
+        saveOfflineSnapshot({
+          spreadsheetId: data.spreadsheetId,
+          title: data.title,
+          savedAt: new Date().toISOString(),
+          teamProfile: data.teamProfile,
+          athletes: data.athletes,
+          testers: data.testers,
+          skis: data.skis,
+          sessions: data.sessions,
+        });
+        try {
+          localStorage.setItem(SHEET_ID_KEY, data.spreadsheetId);
+          localStorage.setItem(SHEET_TITLE_KEY, data.title);
+        } catch {
+          // Ignore storage errors
+        }
+        return true;
+      } catch (err: any) {
+        if (err instanceof SheetsAuthError && err.status === 401) {
+          clearSheetsAccessToken();
+          setSheetsToken(null);
+          setSheetsAuthExpired(true);
+        } else if (cachedSnap) {
+          setTeamProfile(cachedSnap.teamProfile);
+          setAthletes(cachedSnap.athletes);
+          setTesters(cachedSnap.testers);
+          setSkis(cachedSnap.skis);
+          setSessions(cachedSnap.sessions);
+          setSheetLoaded(true);
+        } else {
+          setFeedback({
+            isOpen: true,
+            type: 'error',
+            title: 'Google Sheets Sync Error',
+            message: err?.message || 'Could not load data from your Google Sheet.',
+          });
+        }
+        return false;
+      } finally {
+        setSheetLoading(false);
+      }
+    },
+    [sheetsToken]
+  );
+
+  // Firebase Auth listener (clears in-memory access token when signed out)
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, async (firebaseUser) => {
+      setUser(firebaseUser);
+      setAuthReady(true);
+
+      if (firebaseUser) {
+        setIsDemoMode(false);
+        const memToken = getSheetsAccessToken();
+        if (memToken) {
+          setSheetsToken(memToken);
+        } else if (!getIsSigningIn()) {
+          clearSheetsAccessToken();
+          setSheetsToken(null);
+        }
+
+        if (backendPref === 'firebase') {
+          setProfileLoading(true);
+          try {
+            const profile = await loadOrCreateUserProfile(firebaseUser);
+            setActiveTeamId(profile.teamId);
+          } catch (err: any) {
+            setAuthError(err?.message || 'Failed to load team profile.');
+          } finally {
+            setProfileLoading(false);
+          }
+        }
+      } else {
+        clearSheetsAccessToken();
+        setSheetsToken(null);
+        setActiveTeamId(null);
+        setSheetLoaded(false);
+      }
+    });
+    return () => unsub();
+  }, [backendPref]);
+
+  // Auto-load connected Google Sheet (or offline snapshot when disconnected / drafts queued)
+  useEffect(() => {
+    if (
+      user &&
+      backendPref === 'sheets' &&
+      connectedSheetId &&
+      !sheetLoaded &&
+      !sheetLoading &&
+      !showSheetSwitcher &&
+      (sheetsToken || !isOnline || offlineQueue.length > 0)
+    ) {
+      fetchFromGoogleSheet(connectedSheetId, sheetsToken);
+    }
+  }, [
+    user,
+    backendPref,
+    connectedSheetId,
+    sheetsToken,
+    isOnline,
+    offlineQueue.length,
+    sheetLoaded,
+    sheetLoading,
+    showSheetSwitcher,
+    fetchFromGoogleSheet,
+  ]);
+
+  // Live Firestore Subscription when in Firebase backend mode
+  useEffect(() => {
+    if (!user || backendPref !== 'firebase' || !activeTeamId) return;
+    const unsub = subscribeTeamWorkspace(
+      activeTeamId,
+      {
+        onTeam: setTeamProfile,
+        onMembers: setMembers,
+        onAthletes: setAthletes,
+        onTesters: setTesters,
+        onSkis: setSkis,
+        onSessions: setSessions,
+      },
+      (err) => {
+        setFeedback({
+          isOpen: true,
+          type: 'error',
+          title: 'Cloud Sync Error',
+          message: err.message,
+        });
+      }
+    );
+    return () => unsub();
+  }, [user, backendPref, activeTeamId]);
+
+  const enterDemoMode = () => {
+    setAuthError(null);
+    setIsDemoMode(true);
+    try {
+      const savedTeam = localStorage.getItem(STORAGE_KEYS.TEAM);
+      const savedAthletes = localStorage.getItem(STORAGE_KEYS.ATHLETES);
+      const savedTesters = localStorage.getItem(STORAGE_KEYS.TESTERS);
+      const savedSkis = localStorage.getItem(STORAGE_KEYS.SKIS);
+      const savedSessions = localStorage.getItem(STORAGE_KEYS.SESSIONS);
+
+      setTeamProfile(savedTeam ? JSON.parse(savedTeam) : DEMO_TEAM);
+      setMembers([]);
+      setAthletes(savedAthletes ? JSON.parse(savedAthletes) : INITIAL_ATHLETES);
+      setTesters(savedTesters ? JSON.parse(savedTesters) : INITIAL_TESTERS);
+      setSkis(savedSkis ? JSON.parse(savedSkis) : INITIAL_SKIS);
+      setSessions(savedSessions ? JSON.parse(savedSessions) : INITIAL_SESSIONS);
+    } catch {
+      setTeamProfile(DEMO_TEAM);
+      setAthletes(INITIAL_ATHLETES);
+      setTesters(INITIAL_TESTERS);
+      setSkis(INITIAL_SKIS);
+      setSessions(INITIAL_SESSIONS);
+    }
+  };
+
+  const handleGoogleSignIn = async (): Promise<string | null> => {
+    setAuthLoading(true);
+    setAuthError(null);
+    try {
+      const { accessToken } = await signInWithGoogleWorkspace();
+      if (accessToken) {
+        setSheetsToken(accessToken);
+        setSheetsAuthExpired(false);
+        return accessToken;
+      }
+      return null;
+    } catch (err: any) {
+      if (err?.code !== 'auth/popup-closed-by-user') {
+        setAuthError(
+          err?.message || 'Google sign-in was cancelled or blocked. Allow pop-ups and try again.'
+        );
+      }
+      return null;
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const handleSignOutOrExit = async () => {
+    if (user) {
+      await signOutWorkspace();
+      setActiveTeamId(null);
+      setTeamProfile(null);
+      setSheetLoaded(false);
+      setSheetsToken(null);
+      setShowSheetSwitcher(false);
+    }
+    setIsDemoMode(false);
+    setActiveTab('dashboard');
+  };
+
+  const switchBackendPreference = (pref: BackendPreference) => {
+    setBackendPref(pref);
+    try {
+      localStorage.setItem(BACKEND_PREF_KEY, pref);
+    } catch {
+      // Ignore
+    }
+  };
+
+  const activeBackendMode: 'sheets' | 'firebase' | 'demo' =
+    isDemoMode || !user ? 'demo' : backendPref;
+  const waxInventory = teamProfile?.waxInventory || DEFAULT_WAX_INVENTORY;
+
+  // --- OFFLINE DRAFT QUEUE & ONE-CLICK BATCH SYNC TO GOOGLE SHEETS ---
+  const stageSheetDraft = (
+    tab: SheetTabKey | 'ALL',
+    summary: string,
+    nextState: {
+      teamProfile?: TeamProfile | null;
+      athletes?: Athlete[];
+      testers?: Tester[];
+      skis?: Ski[];
+      sessions?: TestSession[];
+    },
+    destructive = false
+  ) => {
+    const resolvedTeam =
+      nextState.teamProfile !== undefined ? nextState.teamProfile : teamProfile;
+    const resolvedAthletes = nextState.athletes ?? athletes;
+    const resolvedTesters = nextState.testers ?? testers;
+    const resolvedSkis = nextState.skis ?? skis;
+    const resolvedSessions = nextState.sessions ?? sessions;
+
+    if (nextState.teamProfile !== undefined) setTeamProfile(nextState.teamProfile);
+    if (nextState.athletes) setAthletes(nextState.athletes);
+    if (nextState.testers) setTesters(nextState.testers);
+    if (nextState.skis) setSkis(nextState.skis);
+    if (nextState.sessions) setSessions(nextState.sessions);
+
+    if (!connectedSheetId) return;
+
+    saveOfflineSnapshot({
+      spreadsheetId: connectedSheetId,
+      title: connectedSheetTitle || 'GodGlid Google Sheet',
+      savedAt: new Date().toISOString(),
+      teamProfile: resolvedTeam || {
+        id: connectedSheetId,
+        name: connectedSheetTitle || 'Team',
+        created_at: new Date().toISOString(),
+        waxInventory,
+      },
+      athletes: resolvedAthletes,
+      testers: resolvedTesters,
+      skis: resolvedSkis,
+      sessions: resolvedSessions,
+    });
+
+    const entry: OfflineQueueItem = {
+      id: `q_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      tab,
+      summary,
+      destructive,
+    };
+    const nextQueue = [...offlineQueue, entry];
+    setOfflineQueue(nextQueue);
+    saveOfflineQueue(connectedSheetId, nextQueue);
+  };
+
+  // Explicit confirmation dialog before pushing the batched offline draft queue to Google Sheets
+  const handleSyncQueuedChangesToSheet = () => {
+    if (!connectedSheetId || offlineQueue.length === 0) return;
+
+    const touched = getTouchedTabs(offlineQueue);
+    const tabNames = Array.from(touched).map((k) => SHEET_TABS[k]);
+    const hasDestructive = offlineQueue.some((q) => q.destructive);
+    const previewLines = offlineQueue
+      .slice(-6)
+      .map((q) => `• [${q.timestamp}] ${q.summary}`)
+      .join('\n');
+    const overflowNote =
+      offlineQueue.length > 6 ? `\n(+${offlineQueue.length - 6} earlier queued edits)` : '';
+
+    setFeedback({
+      isOpen: true,
+      type: hasDestructive ? 'warning' : 'info',
+      title:
+        lang === 'no'
+          ? `Synkroniser ${offlineQueue.length} endring(er) til Google Sheets?`
+          : `Sync ${offlineQueue.length} Queued Change(s) to Google Sheet?`,
+      message: `${
+        lang === 'no' ? 'Regneark' : 'Spreadsheet'
+      }: "${connectedSheetTitle || connectedSheetId}"\n${
+        lang === 'no' ? 'Faner som oppdateres' : 'Tabs to update'
+      }: ${tabNames.join(', ')}\n\n${previewLines}${overflowNote}`,
+      confirmLabel: lang === 'no' ? 'Bekreft & skriv til ark' : 'Confirm & Sync to Sheet',
+      onConfirm: async () => {
+        if (!navigator.onLine) {
+          setFeedback({
+            isOpen: true,
+            type: 'warning',
+            title: lang === 'no' ? 'Fortsatt frakoblet' : 'Still Offline',
+            message:
+              lang === 'no'
+                ? 'Endringene er trygt lagret lokalt. Trykk Synk igjen så snart du har dekning.'
+                : 'Your drafts remain safely saved locally. Tap Sync again once signal returns.',
+          });
+          return;
+        }
+        const token = getSheetsAccessToken() ?? sheetsToken;
+        if (!token) {
+          setSheetsAuthExpired(true);
+          return;
+        }
+
+        setSheetSyncing(true);
+        try {
+          await syncSelectedTabsToSheet(token, connectedSheetId, touched, {
+            team: teamProfile || {
+              id: connectedSheetId,
+              name: connectedSheetTitle || 'Team',
+              created_at: new Date().toISOString(),
+              waxInventory,
+            },
+            athletes,
+            testers,
+            skis,
+            sessions,
+          });
+          clearOfflineQueue(connectedSheetId);
+          setOfflineQueue([]);
+          setSheetLastSynced(
+            new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+          );
+          setFeedback({
+            isOpen: true,
+            type: 'success',
+            title: lang === 'no' ? 'Synkronisert til Google Sheets' : 'Synced to Google Sheet',
+            message:
+              lang === 'no'
+                ? `Oppdaterte ${tabNames.join(', ')} i "${connectedSheetTitle || 'Google-arket'}".`
+                : `Updated ${tabNames.join(', ')} in "${connectedSheetTitle || 'your Google Sheet'}".`,
+          });
+        } catch (err: any) {
+          if (err instanceof SheetsAuthError && err.status === 401) {
+            clearSheetsAccessToken();
+            setSheetsToken(null);
+            setSheetsAuthExpired(true);
+          } else {
+            setFeedback({
+              isOpen: true,
+              type: 'error',
+              title: 'Google Sheets Sync Failed',
+              message:
+                err?.message ||
+                'Could not write queued changes. Your local drafts are still preserved.',
+            });
+          }
+        } finally {
+          setSheetSyncing(false);
+        }
+      },
+    });
+  };
+
+  const handlePullFromSheetWithGuard = () => {
+    if (!connectedSheetId) return;
+    if (offlineQueue.length > 0) {
+      setFeedback({
+        isOpen: true,
+        type: 'warning',
+        title:
+          lang === 'no'
+            ? `Forkaste ${offlineQueue.length} usynkroniserte endringer?`
+            : `Discard ${offlineQueue.length} Unsynced Local Draft(s)?`,
+        message:
+          lang === 'no'
+            ? 'Du har endringer i offline-køen som ikke er sendt til Google Sheets ennå. Å hente arket på nytt vil overskrive dem.'
+            : 'You have local changes waiting in the offline queue. Pulling fresh rows from Google Sheets will discard unsynced local drafts.',
+        confirmLabel: lang === 'no' ? 'Forkast & hent ark' : 'Discard Drafts & Pull',
+        onConfirm: () => {
+          fetchFromGoogleSheet(connectedSheetId, undefined, true);
+        },
+      });
+      return;
+    }
+    fetchFromGoogleSheet(connectedSheetId, undefined, true);
+  };
+
+  const persistDemo = (key: string, val: unknown) => {
+    try {
+      localStorage.setItem(key, JSON.stringify(val));
+    } catch {
+      // Ignore quota errors
+    }
+  };
+
+  // --- UNIFIED CRUD HANDLERS (GOOGLE SHEETS OFFLINE QUEUE / FIREBASE / DEMO) ---
+  const handleSaveSession = async (newSession: TestSession) => {
+    if (activeBackendMode === 'sheets') {
+      const next = [newSession, ...sessions];
+      stageSheetDraft(
+        'SESSIONS',
+        `Logged ${newSession.is_blind_test ? 'blind ' : ''}session "${newSession.location}" (${newSession.results.length} rows)`,
+        { sessions: next }
+      );
+      setActiveTab('dashboard');
+      return;
+    }
+
+    if (activeBackendMode === 'firebase' && activeTeamId) {
+      await upsertSessionCloud(activeTeamId, newSession, false);
+    } else {
+      const updated = [newSession, ...sessions];
+      setSessions(updated);
+      persistDemo(STORAGE_KEYS.SESSIONS, updated);
+    }
+    setActiveTab('dashboard');
+    setFeedback({
+      isOpen: true,
+      type: 'success',
+      title: lang === 'no' ? 'Økt lagret' : 'Session Saved',
+      message: `Logged ${newSession.results.length} results at ${newSession.location}. Fleet Elo & Z-Scores updated.`,
+    });
+  };
+
+  const handleUpdateSession = async (updatedSession: TestSession) => {
+    if (activeBackendMode === 'sheets') {
+      const next = sessions.map((s) => (s.id === updatedSession.id ? updatedSession : s));
+      stageSheetDraft(
+        'SESSIONS',
+        `Edited session "${updatedSession.location} (${updatedSession.date})"`,
+        { sessions: next }
+      );
+      return;
+    }
+
+    if (activeBackendMode === 'firebase' && activeTeamId) {
+      await upsertSessionCloud(activeTeamId, updatedSession, true);
+    } else {
+      const next = sessions.map((s) => (s.id === updatedSession.id ? updatedSession : s));
+      setSessions(next);
+      persistDemo(STORAGE_KEYS.SESSIONS, next);
+    }
+  };
+
+  const handleDeleteSession = async (id: string) => {
+    const target = sessions.find((s) => s.id === id);
+    if (activeBackendMode === 'sheets') {
+      const next = sessions.filter((s) => s.id !== id);
+      stageSheetDraft(
+        'SESSIONS',
+        `Deleted session "${target?.location || id}"`,
+        { sessions: next },
+        true
+      );
+      return;
+    }
+
+    if (activeBackendMode === 'firebase' && activeTeamId) {
+      await deleteSessionCloud(activeTeamId, id);
+    } else {
+      const next = sessions.filter((s) => s.id !== id);
+      setSessions(next);
+      persistDemo(STORAGE_KEYS.SESSIONS, next);
+    }
+  };
+
+  const handleUpsertSki = async (ski: Ski, isUpdate: boolean) => {
+    if (activeBackendMode === 'sheets') {
+      const next = isUpdate
+        ? skis.map((s) => (s.id === ski.id ? ski : s))
+        : [...skis.filter((s) => s.id !== ski.id), ski];
+      stageSheetDraft(
+        'SKIS',
+        `${isUpdate ? 'Updated' : 'Added'} ski #${ski.id} (${ski.grind || 'Base'})`,
+        { skis: next }
+      );
+      return;
+    }
+
+    if (activeBackendMode === 'firebase' && activeTeamId) {
+      await upsertSkiCloud(activeTeamId, ski, isUpdate);
+    } else {
+      const next = isUpdate
+        ? skis.map((s) => (s.id === ski.id ? ski : s))
+        : [...skis.filter((s) => s.id !== ski.id), ski];
+      setSkis(next);
+      persistDemo(STORAGE_KEYS.SKIS, next);
+    }
+  };
+
+  const handleAddSkis = async (newSkis: Ski[]) => {
+    if (newSkis.length === 0) return;
+    if (activeBackendMode === 'sheets') {
+      const map = new Map<string, Ski>(skis.map((s) => [s.id, s]));
+      newSkis.forEach((s) => map.set(s.id, s));
+      const next = Array.from(map.values());
+      stageSheetDraft('SKIS', `Added ${newSkis.length} ski pair(s)`, { skis: next });
+      return;
+    }
+
+    if (activeBackendMode === 'firebase' && activeTeamId) {
+      await saveSkisBatchCloud(activeTeamId, newSkis);
+    } else {
+      const map = new Map<string, Ski>(skis.map((s) => [s.id, s]));
+      newSkis.forEach((s) => map.set(s.id, s));
+      const next = Array.from(map.values());
+      setSkis(next);
+      persistDemo(STORAGE_KEYS.SKIS, next);
+    }
+  };
+
+  const handleDeleteSki = async (id: string) => {
+    if (activeBackendMode === 'sheets') {
+      const next = skis.filter((s) => s.id !== id);
+      stageSheetDraft('SKIS', `Deleted ski #${id}`, { skis: next }, true);
+      return;
+    }
+
+    if (activeBackendMode === 'firebase' && activeTeamId) {
+      await deleteSkiCloud(activeTeamId, id);
+    } else {
+      const next = skis.filter((s) => s.id !== id);
+      setSkis(next);
+      persistDemo(STORAGE_KEYS.SKIS, next);
+    }
+  };
+
+  const handleBatchImport = async (payload: { skis: Ski[]; sessions: TestSession[] }) => {
+    const skiMap = new Map<string, Ski>(skis.map((s) => [s.id, s]));
+    payload.skis.forEach((s) => skiMap.set(s.id, s));
+    const nextSkis = Array.from(skiMap.values());
+
+    const sessMap = new Map<string, TestSession>(sessions.map((s) => [s.id, s]));
+    payload.sessions.forEach((s) => sessMap.set(s.id, s));
+    const nextSessions = Array.from(sessMap.values()).sort(
+      (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
+    );
+
+    if (activeBackendMode === 'sheets') {
+      stageSheetDraft(
+        'ALL',
+        `Imported ${payload.skis.length} ski(s) & ${payload.sessions.length} session(s)`,
+        { skis: nextSkis, sessions: nextSessions }
+      );
+      return;
+    }
+
+    if (activeBackendMode === 'firebase' && activeTeamId) {
+      if (payload.skis.length > 0) await saveSkisBatchCloud(activeTeamId, payload.skis);
+      if (payload.sessions.length > 0) await saveSessionsBatchCloud(activeTeamId, payload.sessions);
+    } else {
+      setSkis(nextSkis);
+      setSessions(nextSessions);
+      persistDemo(STORAGE_KEYS.SKIS, nextSkis);
+      persistDemo(STORAGE_KEYS.SESSIONS, nextSessions);
+    }
+  };
+
+  const handleSaveRaceBags = async (nextBags: RaceBag[], summary: string) => {
+    const baseTeam: TeamProfile = teamProfile || {
+      id: connectedSheetId || 'local',
+      name: connectedSheetTitle || 'Nordic Service Team',
+      created_at: new Date().toISOString(),
+      waxInventory,
+    };
+    const nextTeam: TeamProfile = { ...baseTeam, raceBags: nextBags };
+
+    if (activeBackendMode === 'sheets') {
+      stageSheetDraft('CONFIG', summary, { teamProfile: nextTeam });
+      return;
+    }
+
+    setTeamProfile(nextTeam);
+    persistDemo(STORAGE_KEYS.TEAM, nextTeam);
+  };
+
+  const handlePackTopSkisToBag = async (payload: {
+    venue: string;
+    raceDate: string;
+    skiIds: string[];
+  }) => {
+    const existing = teamProfile?.raceBags || [];
+    const newBag: RaceBag = {
+      id: `bag_${Date.now()}`,
+      name: `${payload.venue} — Race Picks`,
+      venue: payload.venue,
+      race_date: payload.raceDate,
+      athlete_id: selectedAthleteId !== 'ALL' ? selectedAthleteId : undefined,
+      items: payload.skiIds.map((ski_id) => ({ ski_id, prep_stage: 'packed' })),
+      updated_at: new Date().toISOString(),
+    };
+    await handleSaveRaceBags(
+      [newBag, ...existing],
+      `Packed ${payload.skiIds.length} Race Lab picks for ${payload.venue}`
+    );
+    setActiveTab('bags');
+  };
+
+  const handleUpdateTeamName = async (name: string) => {
+    if (activeBackendMode === 'sheets' && teamProfile) {
+      const next = { ...teamProfile, name };
+      stageSheetDraft('CONFIG', `Renamed team to "${name}"`, { teamProfile: next });
+      return;
+    }
+
+    if (activeBackendMode === 'firebase' && activeTeamId) {
+      await updateTeamNameCloud(activeTeamId, name);
+    } else if (teamProfile) {
+      const next = { ...teamProfile, name };
+      setTeamProfile(next);
+      persistDemo(STORAGE_KEYS.TEAM, next);
+    }
+  };
+
+  const handleRegenerateInviteCode = async () => {
+    if (activeBackendMode === 'firebase' && activeTeamId && user && teamProfile) {
+      await regenerateInviteCodeCloud(
+        activeTeamId,
+        teamProfile.inviteCode,
+        teamProfile.name,
+        user.uid
+      );
+    }
+  };
+
+  const handleAddAthlete = async (athlete: Athlete) => {
+    if (activeBackendMode === 'sheets') {
+      const next = [...athletes, athlete];
+      stageSheetDraft('ATHLETES', `Added athlete "${athlete.name}"`, { athletes: next });
+      return;
+    }
+
+    if (activeBackendMode === 'firebase' && activeTeamId) {
+      await addAthleteCloud(activeTeamId, athlete);
+    } else {
+      const next = [...athletes, athlete];
+      setAthletes(next);
+      persistDemo(STORAGE_KEYS.ATHLETES, next);
+    }
+  };
+
+  const handleDeleteAthlete = async (id: string) => {
+    const target = athletes.find((a) => a.id === id);
+    if (activeBackendMode === 'sheets') {
+      const next = athletes.filter((a) => a.id !== id);
+      stageSheetDraft(
+        'ATHLETES',
+        `Removed athlete "${target?.name || id}"`,
+        { athletes: next },
+        true
+      );
+      return;
+    }
+
+    if (activeBackendMode === 'firebase' && activeTeamId) {
+      await deleteAthleteCloud(activeTeamId, id);
+    } else {
+      const next = athletes.filter((a) => a.id !== id);
+      setAthletes(next);
+      persistDemo(STORAGE_KEYS.ATHLETES, next);
+    }
+  };
+
+  const handleAddTester = async (tester: Tester) => {
+    if (activeBackendMode === 'sheets') {
+      const next = [...testers, tester];
+      stageSheetDraft('TESTERS', `Added tester "${tester.name}"`, { testers: next });
+      return;
+    }
+
+    if (activeBackendMode === 'firebase' && activeTeamId) {
+      await addTesterCloud(activeTeamId, tester);
+    } else {
+      const next = [...testers, tester];
+      setTesters(next);
+      persistDemo(STORAGE_KEYS.TESTERS, next);
+    }
+  };
+
+  const handleDeleteTester = async (id: string) => {
+    const target = testers.find((t) => t.id === id);
+    if (activeBackendMode === 'sheets') {
+      const next = testers.filter((t) => t.id !== id);
+      stageSheetDraft(
+        'TESTERS',
+        `Removed tester "${target?.name || id}"`,
+        { testers: next },
+        true
+      );
+      return;
+    }
+
+    if (activeBackendMode === 'firebase' && activeTeamId) {
+      await deleteTesterCloud(activeTeamId, id);
+    } else {
+      const next = testers.filter((t) => t.id !== id);
+      setTesters(next);
+      persistDemo(STORAGE_KEYS.TESTERS, next);
+    }
+  };
+
+  const handleUpdateWaxInventory = async (items: string[]) => {
+    if (activeBackendMode === 'sheets' && teamProfile) {
+      const next = { ...teamProfile, waxInventory: items };
+      stageSheetDraft('CONFIG', `Updated wax box (${items.length} products)`, {
+        teamProfile: next,
+      });
+      return;
+    }
+
+    if (activeBackendMode === 'firebase' && activeTeamId) {
+      await updateWaxInventoryCloud(activeTeamId, items);
+    } else if (teamProfile) {
+      const next = { ...teamProfile, waxInventory: items };
+      setTeamProfile(next);
+      persistDemo(STORAGE_KEYS.TEAM, next);
+    }
+  };
+
+  // --- GLOBAL CONTEXT FILTERING ---
+  const uniqueLocations = useMemo(() => {
+    const set = new Set<string>();
+    sessions.forEach((s) => {
+      if (s.location) set.add(s.location);
+    });
+    return Array.from(set).sort();
+  }, [sessions]);
+
+  const visibleSkis = useMemo(() => {
+    if (selectedAthleteId === 'ALL') return skis;
+    return skis.filter((s) => s.owner_id === selectedAthleteId);
+  }, [skis, selectedAthleteId]);
+
+  const visibleSessions = useMemo(() => {
+    const athleteSkiIds =
+      selectedAthleteId === 'ALL'
+        ? null
+        : new Set(skis.filter((k) => k.owner_id === selectedAthleteId).map((k) => k.id));
+
+    return sessions.filter((s) => {
+      if (selectedLocation !== 'All' && s.location !== selectedLocation) return false;
+      if (athleteSkiIds && s.session_type !== 'Product') {
+        const hasMatch = s.results.some((r) => r.ski_id && athleteSkiIds.has(r.ski_id));
+        if (!hasMatch) return false;
+      }
+      return true;
+    });
+  }, [sessions, selectedLocation, selectedAthleteId, skis]);
+
+  const selectedSkiObj = useMemo(
+    () => skis.find((s) => s.id === selectedSkiId) || null,
+    [skis, selectedSkiId]
+  );
+
+  const selectedSessionObj = useMemo(
+    () => sessions.find((s) => s.id === viewSessionId) || null,
+    [sessions, viewSessionId]
+  );
+
+  // --- RENDER GATES ---
+  if (!authReady || profileLoading) {
+    return (
+      <div className="min-h-screen bg-[#F7F9FC] dark:bg-[#0B0F17] flex flex-col items-center justify-center gap-3 text-[#475569] dark:text-[#94A3B8]">
+        <Loader2 size={24} className="animate-spin text-[#0066FF] dark:text-[#00D2FF]" />
+        <span className="font-mono text-xs">Loading GodGlid 2027 Workspace...</span>
+      </div>
+    );
+  }
+
+  // Gate 1: Public Free-Forever Landing Page
+  if (!user && !isDemoMode) {
+    return (
+      <LandingPage
+        theme={theme}
+        onToggleTheme={toggleTheme}
+        onStartDemo={enterDemoMode}
+        onGoogleSignIn={async () => {
+          await handleGoogleSignIn();
+        }}
+        authLoading={authLoading}
+        authError={authError}
+      />
+    );
+  }
+
+  // Gate 2A: Google Sheets Setup / Re-auth Screen (unless cached offline workspace is loaded!)
+  const hasOfflineSheetCache = Boolean(connectedSheetId && loadOfflineSnapshot(connectedSheetId));
+  if (
+    user &&
+    (showSheetSwitcher ||
+      (backendPref === 'sheets' &&
+        (!connectedSheetId || (!sheetsToken && !hasOfflineSheetCache) || !sheetLoaded)))
+  ) {
+    if (connectedSheetId && sheetsToken && sheetLoading && !showSheetSwitcher) {
+      return (
+        <div className="min-h-screen bg-[#F7F9FC] dark:bg-[#0B0F17] flex flex-col items-center justify-center gap-3 text-[#475569] dark:text-[#94A3B8]">
+          <Loader2 size={24} className="animate-spin text-[#059669] dark:text-[#10B981]" />
+          <span className="font-mono text-xs">
+            Loading live data from "{connectedSheetTitle || 'Google Sheet'}"...
+          </span>
+        </div>
+      );
+    }
+
+    return (
+      <GoogleSheetsSetup
+        user={user}
+        accessToken={sheetsToken}
+        savedSpreadsheetId={connectedSheetId}
+        savedSpreadsheetTitle={connectedSheetTitle}
+        onReconnectGoogle={handleGoogleSignIn}
+        onConnectedSheet={async ({ spreadsheetId, title }) => {
+          switchBackendPreference('sheets');
+          setConnectedSheetId(spreadsheetId);
+          setConnectedSheetTitle(title);
+          setShowSheetSwitcher(false);
+          setSheetLoaded(false);
+          await fetchFromGoogleSheet(spreadsheetId);
+        }}
+        onUseFirebaseInstead={async () => {
+          setShowSheetSwitcher(false);
+          switchBackendPreference('firebase');
+          setProfileLoading(true);
+          try {
+            const profile = await loadOrCreateUserProfile(user);
+            setActiveTeamId(profile.teamId);
+          } finally {
+            setProfileLoading(false);
+          }
+        }}
+        onUseDemoInstead={async () => {
+          setShowSheetSwitcher(false);
+          await signOutWorkspace();
+          enterDemoMode();
+        }}
+        onSignOut={handleSignOutOrExit}
+        onCancel={
+          showSheetSwitcher && (sheetLoaded || activeTeamId)
+            ? () => setShowSheetSwitcher(false)
+            : undefined
+        }
+      />
+    );
+  }
+
+  // Gate 2B: Firebase Team Setup (if user explicitly chose built-in Firebase backend)
+  if (user && backendPref === 'firebase' && !activeTeamId) {
+    return (
+      <Onboarding
+        user={user}
+        onComplete={(teamId) => setActiveTeamId(teamId)}
+        onSignOut={handleSignOutOrExit}
+        onSwitchToDemo={async () => {
+          await signOutWorkspace();
+          enterDemoMode();
+        }}
+      />
+    );
+  }
+
+  const navItems: { id: ActiveTab; label: string; shortLabel: string; icon: React.ElementType }[] = [
+    { id: 'dashboard', label: t('nav.dashboard'), shortLabel: t('nav.dashboard.short'), icon: LayoutDashboard },
+    { id: 'racelab', label: t('nav.racelab'), shortLabel: t('nav.racelab.short'), icon: Target },
+    { id: 'community', label: t('nav.community'), shortLabel: t('nav.community.short'), icon: Globe },
+    { id: 'input', label: t('nav.input'), shortLabel: t('nav.input.short'), icon: ClipboardPlus },
+    { id: 'bags', label: t('nav.bags'), shortLabel: t('nav.bags.short'), icon: Briefcase },
+    { id: 'fleet', label: t('nav.fleet'), shortLabel: t('nav.fleet.short'), icon: Warehouse },
+    { id: 'history', label: t('nav.history'), shortLabel: t('nav.history.short'), icon: History },
+    { id: 'settings', label: t('nav.settings'), shortLabel: t('nav.settings.short'), icon: Settings },
+  ];
+
+  const openGlobalQrLookup = () => {
+    setQrScannerCallback(() => (skiId: string) => {
+      const match = skis.find((s) => s.id === skiId);
+      if (match) {
+        setSelectedSkiId(match.id);
+      } else {
+        setFeedback({
+          isOpen: true,
+          type: 'warning',
+          title: lang === 'no' ? 'Ski ikke funnet' : 'Ski Not Found',
+          message:
+            lang === 'no'
+              ? `Skannet kode #${skiId}, men fant ikke paret i aktiv skipark.`
+              : `Scanned code #${skiId}, but that pair is not in the active Ski Park.`,
+        });
+      }
+    });
+  };
+
+  return (
+    <div className="min-h-screen bg-[#F7F9FC] dark:bg-[#0B0F17] text-[#0E1726] dark:text-[#F1F5F9] flex">
+      {/* Desktop Sidebar */}
+      <aside className="no-print hidden lg:flex fixed left-0 top-0 bottom-0 w-64 bg-white dark:bg-[#111827] border-r border-[#E2E8F0] dark:border-[#1E293B] flex-col justify-between z-40">
+        <div className="p-4 space-y-6">
+          <div className="flex items-center gap-3 px-2 pt-1">
+            <Logo size={36} />
+            <div className="min-w-0">
+              <div className="font-display font-extrabold text-base tracking-tight leading-tight">
+                GodGlid
+              </div>
+              <div className="text-[11px] font-mono text-[#475569] dark:text-[#94A3B8] truncate">
+                {teamProfile?.name || connectedSheetTitle || 'Service Workspace'}
+              </div>
+            </div>
+          </div>
+
+          <nav className="space-y-1">
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              const active = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setActiveTab(item.id)}
+                  className={`w-full h-10 px-3 rounded-lg flex items-center gap-3 text-sm font-semibold transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-[#0066FF]/10 dark:bg-[#00D2FF]/15 text-[#0066FF] dark:text-[#00D2FF]'
+                      : 'text-[#475569] dark:text-[#94A3B8] hover:bg-[#F7F9FC] dark:hover:bg-[#161F30] hover:text-[#0E1726] dark:hover:text-[#F1F5F9]'
+                  }`}
+                >
+                  <Icon size={17} strokeWidth={active ? 2.4 : 2} />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
+        {/* Bottom Workspace Controls */}
+        <div className="p-4 border-t border-[#E2E8F0] dark:border-[#1E293B] space-y-2.5">
+          {activeBackendMode === 'sheets' && connectedSheetId ? (
+            <div className="space-y-2">
+              {offlineQueue.length > 0 && (
+                <button
+                  type="button"
+                  disabled={sheetSyncing}
+                  onClick={handleSyncQueuedChangesToSheet}
+                  className="w-full h-9 px-3 rounded-lg bg-[#059669] hover:bg-[#047857] text-white text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
+                >
+                  {sheetSyncing ? (
+                    <Loader2 size={14} className="animate-spin" />
+                  ) : (
+                    <UploadCloud size={14} />
+                  )}
+                  <span>
+                    {t('sync.push')} ({offlineQueue.length})
+                  </span>
+                </button>
+              )}
+              <div className="px-2.5 py-1.5 text-[11px] font-mono text-[#059669] dark:text-[#10B981] font-semibold flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 truncate">
+                  {!isOnline ? (
+                    <>
+                      <WifiOff size={13} className="shrink-0 text-amber-500" />
+                      <span className="text-amber-600 dark:text-amber-400">{t('sync.offline')}</span>
+                    </>
+                  ) : (
+                    <>
+                      <FileSpreadsheet size={13} className="shrink-0" />
+                      <span className="truncate">
+                        {offlineQueue.length > 0
+                          ? `${offlineQueue.length} ${t('sync.queued')}`
+                          : t('sync.synced')}
+                      </span>
+                    </>
+                  )}
+                </span>
+                <button
+                  type="button"
+                  disabled={sheetLoading}
+                  onClick={handlePullFromSheetWithGuard}
+                  title="Pull latest rows from Google Sheet"
+                  className="text-[#475569] dark:text-[#94A3B8] hover:text-[#059669] cursor-pointer"
+                >
+                  <RefreshCw size={13} className={sheetLoading ? 'animate-spin' : ''} />
+                </button>
+              </div>
+            </div>
+          ) : activeBackendMode === 'firebase' ? (
+            <div className="px-2.5 py-1.5 text-[11px] font-mono text-[#475569] dark:text-[#94A3B8] flex items-center justify-between">
+              <span className="inline-flex items-center gap-1.5 text-[#0066FF] dark:text-[#00D2FF] font-semibold">
+                <Cloud size={13} /> Cloud Synced
+              </span>
+              <span>{teamProfile?.inviteCode}</span>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={handleGoogleSignIn}
+              className="w-full h-9 px-3 rounded-lg bg-[#059669] hover:bg-[#047857] text-white text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+            >
+              <FileSpreadsheet size={14} /> {t('sync.connectSheet')}
+            </button>
+          )}
+
+          <div className="flex items-center justify-between gap-2">
+            <ThemeToggle theme={theme} onToggle={toggleTheme} />
+            <LanguageToggle compact />
+          </div>
+        </div>
+      </aside>
+
+      {/* Main Content Shell */}
+      <div className="flex-1 lg:pl-64 flex flex-col min-w-0">
+        {/* Top Utility Header */}
+        <header className="no-print sticky top-0 z-30 h-14 bg-[#F7F9FC]/90 dark:bg-[#0B0F17]/90 backdrop-blur-md border-b border-[#E2E8F0] dark:border-[#1E293B] px-4 sm:px-6 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 lg:hidden">
+            <Logo size={28} />
+            <span className="font-display font-extrabold text-sm">GodGlid</span>
+          </div>
+
+          <div className="hidden sm:block">
+            <FilterBar
+              locations={uniqueLocations}
+              selectedLocation={selectedLocation}
+              onLocationChange={setSelectedLocation}
+              athletes={athletes}
+              selectedAthleteId={selectedAthleteId}
+              onAthleteChange={setSelectedAthleteId}
+            />
+          </div>
+
+          <div className="flex items-center gap-2">
+            {!isOnline && (
+              <span className="h-8 px-2.5 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-600 dark:text-amber-400 text-[11px] font-mono font-bold inline-flex items-center gap-1">
+                <WifiOff size={12} /> {t('sync.offline')}
+              </span>
+            )}
+
+            {activeBackendMode === 'sheets' && connectedSheetId && offlineQueue.length > 0 && (
+              <button
+                type="button"
+                disabled={sheetSyncing}
+                onClick={handleSyncQueuedChangesToSheet}
+                className="h-8 px-2.5 rounded-lg bg-[#059669] hover:bg-[#047857] text-white text-xs font-mono font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+              >
+                {sheetSyncing ? (
+                  <Loader2 size={12} className="animate-spin" />
+                ) : (
+                  <UploadCloud size={12} />
+                )}
+                <span>
+                  {t('sync.push')} ({offlineQueue.length})
+                </span>
+              </button>
+            )}
+
+            {activeBackendMode === 'sheets' && connectedSheetId && (
+              <button
+                type="button"
+                disabled={sheetLoading}
+                onClick={handlePullFromSheetWithGuard}
+                className="h-8 px-2.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-white dark:bg-[#161F30] text-xs font-mono font-semibold inline-flex items-center gap-1.5 text-[#059669] dark:text-[#10B981] cursor-pointer disabled:opacity-60"
+              >
+                <RefreshCw size={12} className={sheetLoading ? 'animate-spin' : ''} />
+                <span className="hidden md:inline">{t('sync.pull')}</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={openGlobalQrLookup}
+              title={t('qr.scanner')}
+              className="h-8 px-2.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-white dark:bg-[#161F30] hover:border-[#0066FF]/50 text-xs font-mono font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <QrCode size={13} className="text-[#0066FF] dark:text-[#00D2FF]" />
+              <span className="hidden sm:inline">{t('sync.scanQr')}</span>
+            </button>
+
+            <LanguageToggle />
+
+            <div className="lg:hidden">
+              <ThemeToggle theme={theme} onToggle={toggleTheme} compact />
+            </div>
+
+            <div className="hidden xl:flex items-center gap-2.5 text-xs font-mono text-[#475569] dark:text-[#94A3B8]">
+              <span>
+                {visibleSkis.length} {t('sync.pairs')}
+              </span>
+              <span>·</span>
+              <span>
+                {visibleSessions.length} {t('sync.sessions')}
+              </span>
+              {activeBackendMode === 'demo' && (
+                <>
+                  <span>·</span>
+                  <span className="inline-flex items-center gap-1 text-[#059669] dark:text-[#10B981] font-semibold">
+                    <Sparkles size={11} /> Demo
+                  </span>
+                </>
+              )}
+            </div>
+          </div>
+        </header>
+
+        {/* Inline Re-Auth Prompt Banner if Google Sheets OAuth Token Expired (401) */}
+        {sheetsAuthExpired && activeBackendMode === 'sheets' && (
+          <div className="no-print mx-4 sm:mx-6 mt-4 p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="text-xs">
+              <strong className="text-[#0E1726] dark:text-[#F1F5F9]">
+                {lang === 'no' ? 'Google Sheets-økt utløpt.' : 'Google Sheets session expired.'}
+              </strong>{' '}
+              <span className="text-[#475569] dark:text-[#94A3B8]">
+                {lang === 'no'
+                  ? `Du kan fortsette å logge offline (${offlineQueue.length} i kø), eller koble til Google for å synkronisere "${connectedSheetTitle}".`
+                  : `You can keep logging offline (${offlineQueue.length} queued), or reconnect Google to sync "${connectedSheetTitle}".`}
+              </span>
+            </div>
+            <GoogleSignInButton
+              label={lang === 'no' ? 'Koble til Google Sheets' : 'Reconnect Google Sheets'}
+              loading={authLoading}
+              onClick={async () => {
+                const tok = await handleGoogleSignIn();
+                if (tok && connectedSheetId && offlineQueue.length === 0) {
+                  await fetchFromGoogleSheet(connectedSheetId, tok);
+                }
+              }}
+              className="h-9 px-3.5 text-xs"
+            />
+          </div>
+        )}
+
+        {/* Active View Canvas */}
+        <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 pb-24 lg:pb-10">
+          {activeTab === 'dashboard' && (
+            <Dashboard
+              skis={visibleSkis}
+              sessions={visibleSessions}
+              onSelectSki={(id) => setSelectedSkiId(id)}
+              onSelectSession={(id) => setViewSessionId(id)}
+              onOpenRaceLab={() => setActiveTab('racelab')}
+              onOpenNewTest={() => setActiveTab('input')}
+              isDark={theme === 'dark'}
+            />
+          )}
+
+          {activeTab === 'racelab' && (
+            <RaceLab2027
+              skis={skis}
+              sessions={sessions}
+              athletes={athletes}
+              selectedAthleteId={selectedAthleteId}
+              teamProfile={teamProfile}
+              onSelectSki={(id) => setSelectedSkiId(id)}
+              onCompareSkis={(ids) => setCompareSkiIds(ids)}
+              onPackTopSkisToBag={handlePackTopSkisToBag}
+              presetConditions={raceLabPreset}
+            />
+          )}
+
+          {activeTab === 'community' && (
+            <CommunityHub
+              isDemoMode={isDemoMode}
+              currentUid={user?.uid || null}
+              contributor={communityContributor}
+              teasers={communityTeasers}
+              tests={communityTests}
+              loading={communityLoading}
+              error={communityError}
+              userSessionCount={sessions.length}
+              onRefresh={() => refreshCommunityData(user?.uid || null)}
+              onOpenPublishModal={() => setPublishModalSessionId(null)}
+              onDeleteOwnTest={async (testId) => {
+                await deleteOwnCommunityTest(testId);
+                setCommunityTests((prev) => prev.filter((x) => x.id !== testId));
+                setCommunityTeasers((prev) => prev.filter((x) => x.id !== testId));
+                setFeedback({
+                  isOpen: true,
+                  type: 'info',
+                  title: lang === 'no' ? 'Delt test fjernet' : 'Shared Test Removed',
+                  message:
+                    lang === 'no'
+                      ? 'Din anonymiserte test er fjernet fra Åpent Glidnettverk.'
+                      : 'Your anonymized test was removed from the Open Glide Network.',
+                });
+              }}
+              onGoToLogger={() => setActiveTab('input')}
+              onSignInGoogle={async () => {
+                await handleGoogleSignIn();
+              }}
+              onApplyToRaceLab={(conditions) => {
+                setRaceLabPreset(conditions);
+                setActiveTab('racelab');
+              }}
+            />
+          )}
+
+          {activeTab === 'input' && (
+            <SessionInput
+              skis={visibleSkis}
+              athletes={athletes}
+              testers={testers}
+              waxInventory={waxInventory}
+              onSaveSession={handleSaveSession}
+              onAddSkis={handleAddSkis}
+              onOpenQrScan={(cb) => setQrScannerCallback(() => cb)}
+              onShareSessionToCommunity={(sessionId) => setPublishModalSessionId(sessionId)}
+            />
+          )}
+
+          {activeTab === 'bags' && (
+            <RaceBagPlanner
+              bags={teamProfile?.raceBags || []}
+              skis={skis}
+              athletes={athletes}
+              selectedAthleteId={selectedAthleteId}
+              onSaveBags={handleSaveRaceBags}
+              onSelectSki={(id) => setSelectedSkiId(id)}
+              onOpenQrScan={(cb) => setQrScannerCallback(() => cb)}
+            />
+          )}
+
+          {activeTab === 'fleet' && (
+            <FleetView
+              skis={visibleSkis}
+              sessions={sessions}
+              athletes={athletes}
+              selectedAthleteId={selectedAthleteId}
+              onSelectSki={(id) => setSelectedSkiId(id)}
+              onCompareSkis={(ids) => setCompareSkiIds(ids)}
+              onUpsertSki={handleUpsertSki}
+              onDeleteSki={handleDeleteSki}
+              onOpenQrStickers={(targetSkis) => setQrStickerSkis(targetSkis)}
+              onOpenQrScanner={openGlobalQrLookup}
+              onOpenCsvImport={() => setShowCsvImporter(true)}
+            />
+          )}
+
+          {activeTab === 'history' && (
+            <HistoryView
+              sessions={visibleSessions}
+              skis={skis}
+              athletes={athletes}
+              testers={testers}
+              teamProfile={teamProfile}
+              onSelectSession={(id) => setViewSessionId(id)}
+              onDeleteSession={handleDeleteSession}
+              onBatchImport={handleBatchImport}
+              onOpenCsvImport={() => setShowCsvImporter(true)}
+              onShareSessionToCommunity={(sessionId) => setPublishModalSessionId(sessionId)}
+            />
+          )}
+
+          {activeTab === 'settings' && (
+            <TeamSettings
+              backendMode={activeBackendMode}
+              sheetsMeta={
+                connectedSheetId
+                  ? {
+                      spreadsheetId: connectedSheetId,
+                      title: connectedSheetTitle || 'GodGlid Google Sheet',
+                      url: getSpreadsheetUrl(connectedSheetId),
+                      lastSyncedAt: sheetLastSynced,
+                    }
+                  : null
+              }
+              isRefreshingSheet={sheetLoading}
+              onRefreshFromSheet={handlePullFromSheetWithGuard}
+              onOpenSheetSwitcher={() => setShowSheetSwitcher(true)}
+              currentUid={user?.uid || null}
+              teamProfile={teamProfile}
+              members={members}
+              athletes={athletes}
+              testers={testers}
+              waxInventory={waxInventory}
+              skis={skis}
+              sessions={sessions}
+              onUpdateTeamName={handleUpdateTeamName}
+              onRegenerateInviteCode={handleRegenerateInviteCode}
+              onAddAthlete={handleAddAthlete}
+              onDeleteAthlete={handleDeleteAthlete}
+              onAddTester={handleAddTester}
+              onDeleteTester={handleDeleteTester}
+              onUpdateWaxInventory={handleUpdateWaxInventory}
+              onSignOutOrExit={handleSignOutOrExit}
+              onSignInFromDemo={async () => {
+                await handleGoogleSignIn();
+              }}
+            />
+          )}
+        </main>
+      </div>
+
+      {/* Compact Mobile Bottom Dock (Scrollable 8-tab bar keeping ≤ 15% viewport height) */}
+      <nav className="no-print lg:hidden fixed bottom-0 left-0 right-0 z-40 h-16 pb-safe bg-white/95 dark:bg-[#111827]/95 backdrop-blur-md border-t border-[#E2E8F0] dark:border-[#1E293B] grid grid-cols-8">
+        {navItems.map((item) => {
+          const Icon = item.icon;
+          const active = activeTab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setActiveTab(item.id)}
+              className={`flex flex-col items-center justify-center gap-0.5 text-[9px] font-semibold cursor-pointer ${
+                active
+                  ? 'text-[#0066FF] dark:text-[#00D2FF]'
+                  : 'text-[#64748B] dark:text-[#94A3B8]'
+              }`}
+            >
+              <Icon size={17} strokeWidth={active ? 2.4 : 1.9} />
+              <span className="truncate">{item.shortLabel}</span>
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* Modals */}
+      {selectedSkiObj && (
+        <SkiProfile
+          ski={selectedSkiObj}
+          allSkis={skis}
+          sessions={sessions}
+          onClose={() => setSelectedSkiId(null)}
+          onSelectSession={(id) => setViewSessionId(id)}
+          onCompareWithSki={(skiId) => {
+            const partner = skis.find(
+              (s) => s.id !== skiId && s.technique === selectedSkiObj.technique
+            );
+            setSelectedSkiId(null);
+            if (partner) {
+              setCompareSkiIds([skiId, partner.id]);
+            }
+          }}
+          onUpsertSki={handleUpsertSki}
+          onOpenQrStickers={(targetSkis) => setQrStickerSkis(targetSkis)}
+          isDark={theme === 'dark'}
+        />
+      )}
+
+      {compareSkiIds && compareSkiIds.length >= 2 && (
+        <CompareSkisModal
+          skiIds={compareSkiIds}
+          allSkis={skis}
+          sessions={sessions}
+          onClose={() => setCompareSkiIds(null)}
+          onSelectSession={(id) => setViewSessionId(id)}
+        />
+      )}
+
+      {selectedSessionObj && (
+        <TestDetailView
+          session={selectedSessionObj}
+          skis={skis}
+          onClose={() => setViewSessionId(null)}
+          onSelectSki={(id) => setSelectedSkiId(id)}
+          onUpdateSession={handleUpdateSession}
+          onShareSessionToCommunity={(sessionId) => {
+            setViewSessionId(null);
+            setPublishModalSessionId(sessionId);
+          }}
+        />
+      )}
+
+      {publishModalSessionId !== undefined && (
+        <PublishCommunityModal
+          sessions={sessions}
+          initialSessionId={publishModalSessionId}
+          skis={skis}
+          currentUid={user?.uid || null}
+          existingContributor={communityContributor}
+          onClose={() => setPublishModalSessionId(undefined)}
+          onRequireSignIn={async () => {
+            setPublishModalSessionId(undefined);
+            await handleGoogleSignIn();
+          }}
+          onPublished={async ({ contributor }) => {
+            setPublishModalSessionId(undefined);
+            setCommunityContributor(contributor);
+            await refreshCommunityData(user?.uid || null);
+            setActiveTab('community');
+            setFeedback({
+              isOpen: true,
+              type: 'success',
+              title:
+                lang === 'no'
+                  ? 'Åpent Glidnettverk låst opp!'
+                  : 'Open Glide Network Unlocked!',
+              message:
+                lang === 'no'
+                  ? 'Takk for bidraget! Din anonymiserte test er publisert og alle fellesskapets topplister og testresultater er nå åpne.'
+                  : 'Thank you for contributing! Your anonymized test is live and all community leaderboards and session insights are now unlocked.',
+            });
+          }}
+        />
+      )}
+
+      {qrStickerSkis && qrStickerSkis.length > 0 && (
+        <QrStickerModal
+          skis={qrStickerSkis}
+          teamName={teamProfile?.name || connectedSheetTitle || 'GODGLID'}
+          onClose={() => setQrStickerSkis(null)}
+        />
+      )}
+
+      {qrScannerCallback && (
+        <QrScannerModal
+          skis={skis}
+          onDetectedSkiId={(skiId) => qrScannerCallback(skiId)}
+          onClose={() => setQrScannerCallback(null)}
+        />
+      )}
+
+      {showCsvImporter && (
+        <CsvImporterModal
+          athletes={athletes}
+          existingSkis={skis}
+          onImport={handleBatchImport}
+          onClose={() => setShowCsvImporter(false)}
+        />
+      )}
+
+      <FeedbackModal
+        isOpen={feedback.isOpen}
+        type={feedback.type}
+        title={feedback.title}
+        message={feedback.message}
+        confirmLabel={feedback.confirmLabel}
+        onConfirm={feedback.onConfirm}
+        onClose={() => setFeedback((f) => ({ ...f, isOpen: false, onConfirm: undefined }))}
+      />
+    </div>
+  );
+};
+
+export default App;

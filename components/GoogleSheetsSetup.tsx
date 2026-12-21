@@ -1,0 +1,570 @@
+import React, { useState } from 'react';
+import {
+  FileSpreadsheet,
+  Link2,
+  PlusCircle,
+  CheckCircle2,
+  ArrowRight,
+  Loader2,
+  LogOut,
+  Cloud,
+  Sparkles,
+  AlertTriangle,
+} from 'lucide-react';
+import type { User } from 'firebase/auth';
+import { Logo } from './Logo';
+import { GoogleSignInButton } from './GoogleSignInButton';
+import {
+  createGodGlidSpreadsheet,
+  extractSpreadsheetId,
+  initializeGodGlidTabs,
+  inspectSpreadsheet,
+  SheetConnectionInfo,
+  SheetsAuthError,
+} from '../src/lib/googleSheetsService';
+import { INITIAL_SESSIONS, INITIAL_SKIS, INITIAL_TESTERS } from '../db';
+
+interface GoogleSheetsSetupProps {
+  user: User;
+  accessToken: string | null;
+  savedSpreadsheetId: string | null;
+  savedSpreadsheetTitle: string | null;
+  onReconnectGoogle: () => Promise<string | null>;
+  onConnectedSheet: (info: { spreadsheetId: string; title: string }) => void;
+  onUseFirebaseInstead?: () => void;
+  onUseDemoInstead?: () => void;
+  onSignOut: () => void;
+  onCancel?: () => void;
+}
+
+export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
+  user,
+  accessToken,
+  savedSpreadsheetId,
+  savedSpreadsheetTitle,
+  onReconnectGoogle,
+  onConnectedSheet,
+  onUseFirebaseInstead,
+  onUseDemoInstead,
+  onSignOut,
+  onCancel,
+}) => {
+  const [tab, setTab] = useState<'create' | 'connect'>(savedSpreadsheetId ? 'connect' : 'create');
+
+  // Option A: Create New Sheet
+  const [teamName, setTeamName] = useState('');
+  const [firstAthlete, setFirstAthlete] = useState(
+    user.displayName?.split(' ')[0] || 'Athlete 1'
+  );
+  const [includeSampleData, setIncludeSampleData] = useState(false);
+  const [confirmCreateOpen, setConfirmCreateOpen] = useState(false);
+
+  // Option B: Connect Existing Sheet
+  const [sheetUrlInput, setSheetUrlInput] = useState(savedSpreadsheetId || '');
+  const [inspected, setInspected] = useState<SheetConnectionInfo | null>(null);
+  const [confirmInitOpen, setConfirmInitOpen] = useState(false);
+
+  const [busy, setBusy] = useState(false);
+  const [needsReauth, setNeedsReauth] = useState(!accessToken);
+  const [error, setError] = useState<string | null>(null);
+
+  const ensureToken = async (): Promise<string | null> => {
+    if (accessToken) return accessToken;
+    const refreshed = await onReconnectGoogle();
+    if (!refreshed) {
+      setNeedsReauth(true);
+      return null;
+    }
+    setNeedsReauth(false);
+    return refreshed;
+  };
+
+  const handleInspect = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    setError(null);
+    setInspected(null);
+
+    const id = extractSpreadsheetId(sheetUrlInput);
+    if (!id) {
+      setError('Paste a valid Google Sheets URL (https://docs.google.com/spreadsheets/d/...) or Spreadsheet ID.');
+      return;
+    }
+
+    setBusy(true);
+    try {
+      const token = await ensureToken();
+      if (!token) return;
+      const info = await inspectSpreadsheet(token, id);
+      setInspected(info);
+    } catch (err: any) {
+      if (err instanceof SheetsAuthError && err.status === 401) {
+        setNeedsReauth(true);
+      }
+      setError(err?.message || 'Could not access that Google Sheet.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleExecuteCreate = async () => {
+    setConfirmCreateOpen(false);
+    setBusy(true);
+    setError(null);
+    try {
+      const token = await ensureToken();
+      if (!token) return;
+
+      const cleanTeam = teamName.trim() || 'Nordic Ski Team';
+      const athleteName = firstAthlete.trim() || 'Athlete 1';
+      const primaryAthleteId = 'ath_primary';
+      const athletes = [
+        {
+          id: primaryAthleteId,
+          name: athleteName,
+          avatar_initials: athleteName.slice(0, 2).toUpperCase(),
+          team: cleanTeam,
+        },
+      ];
+
+      const info = await createGodGlidSpreadsheet(token, {
+        teamName: cleanTeam,
+        athletes,
+        testers: INITIAL_TESTERS,
+        skis: includeSampleData
+          ? INITIAL_SKIS.map((s) => ({ ...s, owner_id: primaryAthleteId }))
+          : [],
+        sessions: includeSampleData ? INITIAL_SESSIONS : [],
+      });
+
+      onConnectedSheet({ spreadsheetId: info.spreadsheetId, title: info.title });
+    } catch (err: any) {
+      if (err instanceof SheetsAuthError && err.status === 401) {
+        setNeedsReauth(true);
+      }
+      setError(err?.message || 'Failed to create Google Sheet.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleExecuteInitTabs = async () => {
+    if (!inspected) return;
+    setConfirmInitOpen(false);
+    setBusy(true);
+    setError(null);
+    try {
+      const token = await ensureToken();
+      if (!token) return;
+
+      const athleteName = firstAthlete.trim() || user.displayName?.split(' ')[0] || 'Athlete 1';
+      await initializeGodGlidTabs(token, inspected.spreadsheetId, inspected.missingTabs, {
+        teamName: inspected.title,
+        athletes: [
+          {
+            id: 'ath_primary',
+            name: athleteName,
+            avatar_initials: athleteName.slice(0, 2).toUpperCase(),
+            team: inspected.title,
+          },
+        ],
+        testers: INITIAL_TESTERS,
+        skis: [],
+        sessions: [],
+      });
+
+      onConnectedSheet({ spreadsheetId: inspected.spreadsheetId, title: inspected.title });
+    } catch (err: any) {
+      if (err instanceof SheetsAuthError && err.status === 401) {
+        setNeedsReauth(true);
+      }
+      setError(err?.message || 'Could not initialize tabs in that Google Sheet.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-[#F7F9FC] dark:bg-[#0B0F17] text-[#0E1726] dark:text-[#F1F5F9] flex flex-col items-center justify-center p-4 sm:p-6">
+      <div className="w-full max-w-xl bg-white dark:bg-[#111827] border border-[#E2E8F0] dark:border-[#1E293B] rounded-2xl overflow-hidden">
+        {/* Header */}
+        <div className="px-6 py-5 border-b border-[#E2E8F0] dark:border-[#1E293B] flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <Logo size={36} />
+            <div>
+              <h1 className="font-display text-lg font-extrabold tracking-tight">
+                Connect Your Own Google Sheet
+              </h1>
+              <p className="text-xs text-[#475569] dark:text-[#94A3B8]">
+                {user.email || user.displayName} · Your Google Sheet is your only backend
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3">
+            {onCancel && (
+              <button
+                type="button"
+                onClick={onCancel}
+                className="text-xs font-semibold text-[#475569] dark:text-[#94A3B8] hover:text-[#0E1726] dark:hover:text-[#F1F5F9] cursor-pointer"
+              >
+                Back
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onSignOut}
+              className="text-xs font-semibold text-[#475569] dark:text-[#94A3B8] hover:text-red-500 inline-flex items-center gap-1 cursor-pointer"
+            >
+              <LogOut size={14} /> Sign Out
+            </button>
+          </div>
+        </div>
+
+        {/* Reconnect Prompt when in-memory token is missing */}
+        {needsReauth && (
+          <div className="mx-6 mt-5 p-4 rounded-xl bg-[#0066FF]/5 dark:bg-[#00D2FF]/10 border border-[#0066FF]/30 dark:border-[#00D2FF]/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-0.5">
+              <div className="text-xs font-bold text-[#0E1726] dark:text-[#F1F5F9]">
+                Authorize Google Sheets Session
+              </div>
+              <p className="text-xs text-[#475569] dark:text-[#94A3B8]">
+                {savedSpreadsheetTitle
+                  ? `Reconnect to resume syncing "${savedSpreadsheetTitle}".`
+                  : 'Refresh your Google Sheets permission to create or open a spreadsheet.'}
+              </p>
+            </div>
+            <GoogleSignInButton
+              label="Authorize Sheets"
+              loading={busy}
+              onClick={async () => {
+                setBusy(true);
+                setError(null);
+                try {
+                  const tok = await onReconnectGoogle();
+                  if (tok) {
+                    setNeedsReauth(false);
+                    if (savedSpreadsheetId) {
+                      onConnectedSheet({
+                        spreadsheetId: savedSpreadsheetId,
+                        title: savedSpreadsheetTitle || 'GodGlid Google Sheet',
+                      });
+                    }
+                  }
+                } catch (err: any) {
+                  setError(err?.message || 'Google authorization failed.');
+                } finally {
+                  setBusy(false);
+                }
+              }}
+              className="h-9 px-3.5 text-xs"
+            />
+          </div>
+        )}
+
+        {/* Mode Switch */}
+        <div className="px-6 pt-5">
+          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B]">
+            <button
+              type="button"
+              onClick={() => {
+                setTab('create');
+                setError(null);
+              }}
+              className={`py-2.5 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+                tab === 'create'
+                  ? 'bg-white dark:bg-[#0B0F17] text-[#059669] dark:text-[#10B981] border border-[#E2E8F0] dark:border-[#1E293B]'
+                  : 'text-[#475569] dark:text-[#94A3B8]'
+              }`}
+            >
+              <PlusCircle size={15} /> Create New Sheet
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setTab('connect');
+                setError(null);
+              }}
+              className={`py-2.5 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+                tab === 'connect'
+                  ? 'bg-white dark:bg-[#0B0F17] text-[#0066FF] dark:text-[#00D2FF] border border-[#E2E8F0] dark:border-[#1E293B]'
+                  : 'text-[#475569] dark:text-[#94A3B8]'
+              }`}
+            >
+              <Link2 size={15} /> Connect Existing Sheet
+            </button>
+          </div>
+        </div>
+
+        <div className="p-6 space-y-5">
+          {error && (
+            <div className="px-4 py-3 rounded-lg bg-red-500/10 border border-red-500/30 text-red-600 dark:text-red-400 text-xs font-medium">
+              {error}
+            </div>
+          )}
+
+          {tab === 'create' ? (
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-[#475569] dark:text-[#94A3B8] mb-1.5">
+                    Team / Club Name
+                  </label>
+                  <input
+                    type="text"
+                    value={teamName}
+                    onChange={(e) => setTeamName(e.target.value)}
+                    placeholder="e.g. Lillehammer SK"
+                    className="w-full h-10 px-3 rounded-lg bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B] text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#475569] dark:text-[#94A3B8] mb-1.5">
+                    First Athlete Name
+                  </label>
+                  <input
+                    type="text"
+                    value={firstAthlete}
+                    onChange={(e) => setFirstAthlete(e.target.value)}
+                    placeholder="e.g. Ingrid"
+                    className="w-full h-10 px-3 rounded-lg bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B] text-sm"
+                  />
+                </div>
+              </div>
+
+              <label className="flex items-start gap-3 p-3.5 rounded-xl bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={includeSampleData}
+                  onChange={(e) => setIncludeSampleData(e.target.checked)}
+                  className="mt-1 h-4 w-4 accent-[#059669]"
+                />
+                <div className="space-y-0.5">
+                  <div className="text-xs font-bold">
+                    Optionally pre-populate with World Cup sample tests
+                  </div>
+                  <p className="text-[11px] text-[#475569] dark:text-[#94A3B8]">
+                    Leave unchecked for a clean empty Google Sheet ready for your own ski park.
+                  </p>
+                </div>
+              </label>
+
+              <div className="p-3.5 rounded-xl bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B] text-xs text-[#475569] dark:text-[#94A3B8] space-y-1">
+                <div className="font-bold text-[#0E1726] dark:text-[#F1F5F9] flex items-center gap-1.5">
+                  <FileSpreadsheet size={14} className="text-[#059669] dark:text-[#10B981]" />
+                  Creates 5 human-readable tabs in your Google Drive
+                </div>
+                <p className="font-mono text-[11px]">
+                  GodGlid_Config · GodGlid_Athletes · GodGlid_Testers · GodGlid_Skis · GodGlid_Sessions
+                </p>
+                <p>Share the spreadsheet with teammates in Google Sheets so everyone syncs to the exact same file.</p>
+              </div>
+
+              <button
+                type="button"
+                disabled={busy || needsReauth}
+                onClick={() => setConfirmCreateOpen(true)}
+                className="w-full h-11 rounded-xl bg-[#059669] hover:bg-[#047857] text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
+              >
+                {busy ? (
+                  <>
+                    <Loader2 size={16} className="animate-spin" /> Creating Google Sheet...
+                  </>
+                ) : (
+                  <>
+                    Create My GodGlid Google Sheet <ArrowRight size={16} />
+                  </>
+                )}
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              <form onSubmit={handleInspect} className="space-y-3">
+                <div>
+                  <label className="block text-xs font-semibold text-[#475569] dark:text-[#94A3B8] mb-1.5">
+                    Google Sheet URL or Spreadsheet ID
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={sheetUrlInput}
+                      onChange={(e) => setSheetUrlInput(e.target.value)}
+                      placeholder="https://docs.google.com/spreadsheets/d/..."
+                      className="flex-1 h-10 px-3 rounded-lg bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B] text-xs font-mono"
+                    />
+                    <button
+                      type="submit"
+                      disabled={busy || needsReauth}
+                      className="h-10 px-4 rounded-lg bg-[#0066FF] hover:bg-[#0052CC] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    >
+                      {busy ? <Loader2 size={14} className="animate-spin" /> : 'Inspect'}
+                    </button>
+                  </div>
+                  <p className="text-[11px] text-[#475569] dark:text-[#94A3B8] mt-1.5">
+                    Paste your own sheet link or one shared with you by your Head Wax Technician.
+                  </p>
+                </div>
+              </form>
+
+              {inspected && (
+                <div className="p-4 rounded-xl bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B] space-y-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="font-display font-bold text-sm">{inspected.title}</div>
+                      <div className="text-[11px] font-mono text-[#475569] dark:text-[#94A3B8]">
+                        Existing tabs: {inspected.existingTabs.join(', ') || 'None'}
+                      </div>
+                    </div>
+                    {inspected.isInitialized && (
+                      <CheckCircle2 size={18} className="text-[#059669] dark:text-[#10B981] shrink-0" />
+                    )}
+                  </div>
+
+                  {inspected.isInitialized ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onConnectedSheet({
+                          spreadsheetId: inspected.spreadsheetId,
+                          title: inspected.title,
+                        })
+                      }
+                      className="w-full h-10 rounded-lg bg-[#059669] hover:bg-[#047857] text-white text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
+                    >
+                      Open This Google Sheet Workspace <ArrowRight size={15} />
+                    </button>
+                  ) : (
+                    <div className="space-y-3">
+                      <p className="text-xs text-[#475569] dark:text-[#94A3B8]">
+                        This spreadsheet does not yet have GodGlid tabs. We can add the missing tabs (
+                        <span className="font-mono">{inspected.missingTabs.join(', ')}</span>) without touching your existing tabs.
+                      </p>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => setConfirmInitOpen(true)}
+                        className="w-full h-10 rounded-lg bg-[#0066FF] hover:bg-[#0052CC] text-white text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
+                      >
+                        Add GodGlid Tabs &amp; Connect <ArrowRight size={15} />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Secondary Alternatives Footer */}
+          <div className="pt-4 border-t border-[#E2E8F0] dark:border-[#1E293B] flex flex-wrap items-center justify-between gap-2 text-xs text-[#475569] dark:text-[#94A3B8]">
+            {onUseFirebaseInstead && (
+              <button
+                type="button"
+                onClick={onUseFirebaseInstead}
+                className="font-semibold hover:text-[#0066FF] dark:hover:text-[#00D2FF] inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Cloud size={13} /> Use Built-In Cloud Team Instead
+              </button>
+            )}
+            {onUseDemoInstead && (
+              <button
+                type="button"
+                onClick={onUseDemoInstead}
+                className="font-semibold hover:text-[#0066FF] dark:hover:text-[#00D2FF] inline-flex items-center gap-1 cursor-pointer"
+              >
+                <Sparkles size={13} /> Demo Sandbox
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Explicit Confirmation Dialog: Create New Spreadsheet */}
+      {confirmCreateOpen && (
+        <div
+          className="fixed inset-0 z-[100] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setConfirmCreateOpen(false)}
+        >
+          <div
+            className="w-full max-w-md bg-white dark:bg-[#111827] border border-[#E2E8F0] dark:border-[#1E293B] rounded-2xl p-6 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-[#059669]/10 text-[#059669] dark:text-[#10B981] flex items-center justify-center shrink-0">
+                <FileSpreadsheet size={20} />
+              </div>
+              <div className="space-y-1">
+                <h3 className="font-display text-base font-bold">
+                  Create New Google Sheet in Your Account?
+                </h3>
+                <p className="text-xs text-[#475569] dark:text-[#94A3B8] leading-relaxed">
+                  This will create a new spreadsheet titled{' '}
+                  <strong>"GodGlid — {teamName.trim() || 'Nordic Ski Team'}"</strong> with 5 tabs (Config, Athletes, Testers, Skis, Sessions)
+                  {includeSampleData ? ' and seed World Cup sample records.' : ' with empty headers ready for your team.'}
+                </p>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setConfirmCreateOpen(false)}
+                className="h-9 px-4 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] text-xs font-semibold cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleExecuteCreate}
+                className="h-9 px-4 rounded-lg bg-[#059669] hover:bg-[#047857] text-white text-xs font-bold cursor-pointer"
+              >
+                Confirm &amp; Create Sheet
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Explicit Confirmation Dialog: Add Tabs to Existing Spreadsheet */}
+      {confirmInitOpen && inspected && (
+        <div
+          className="fixed inset-0 z-[100] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setConfirmInitOpen(false)}
+        >
+          <div
+            className="w-full max-w-md bg-white dark:bg-[#111827] border border-[#E2E8F0] dark:border-[#1E293B] rounded-2xl p-6 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-[#D97706]/10 text-[#D97706] flex items-center justify-center shrink-0">
+                <AlertTriangle size={20} />
+              </div>
+              <div className="space-y-1">
+                <h3 className="font-display text-base font-bold">
+                  Add GodGlid Tabs to "{inspected.title}"?
+                </h3>
+                <p className="text-xs text-[#475569] dark:text-[#94A3B8] leading-relaxed">
+                  This will add {inspected.missingTabs.length} new tab(s):{' '}
+                  <span className="font-mono">{inspected.missingTabs.join(', ')}</span> and write column headers. Your existing tabs ({inspected.existingTabs.join(', ')}) will not be modified.
+                </p>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setConfirmInitOpen(false)}
+                className="h-9 px-4 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] text-xs font-semibold cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleExecuteInitTabs}
+                className="h-9 px-4 rounded-lg bg-[#0066FF] hover:bg-[#0052CC] text-white text-xs font-bold cursor-pointer"
+              >
+                Confirm &amp; Add Tabs
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

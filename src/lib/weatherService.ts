@@ -1,0 +1,181 @@
+export interface HourlyForecastSlot {
+  isoTime: string; // e.g. "2026-12-22T10:00"
+  dateKey: string; // "2026-12-22"
+  hourLabel: string; // "10:00"
+  airTemp: number;
+  estimatedSnowTemp: number;
+  humidity: number;
+  snowfallCm: number;
+  precipMm: number;
+  windKmh: number;
+  weatherCode: number;
+  conditionLabel: string;
+  derivedGrain: 'New' | 'Fine' | 'Coarse' | 'Faceted';
+  derivedTrack: 'Hard' | 'Glazed' | 'Soft' | 'Wet' | 'Powder';
+}
+
+export interface VenueForecastResponse {
+  venueId: string;
+  fetchedAt: string;
+  fromCache?: boolean;
+  days: Array<{
+    dateKey: string;
+    label: string;
+    minTemp: number;
+    maxTemp: number;
+    totalSnowCm: number;
+    slots: HourlyForecastSlot[];
+  }>;
+}
+
+const CACHE_PREFIX = 'godglid_weather_v1_';
+const CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutes
+
+function mapWeatherCode(code: number): string {
+  if (code === 0) return 'Clear';
+  if (code <= 3) return 'Cloudy';
+  if (code === 45 || code === 48) return 'Fog';
+  if (code >= 51 && code <= 67) return 'Rain / Sleet';
+  if (code >= 71 && code <= 77) return 'Snowfall';
+  if (code >= 85 && code <= 86) return 'Snow Showers';
+  if (code >= 80 && code <= 82) return 'Showers';
+  return 'Overcast';
+}
+
+function deriveSnowPhysics(
+  airTemp: number,
+  humidity: number,
+  snowfallCm: number,
+  precipMm: number
+): {
+  estimatedSnowTemp: number;
+  derivedGrain: 'New' | 'Fine' | 'Coarse' | 'Faceted';
+  derivedTrack: 'Hard' | 'Glazed' | 'Soft' | 'Wet' | 'Powder';
+} {
+  // Radiative cooling keeps snow slightly colder than air below freezing, capped at 0°C above freezing
+  const estimatedSnowTemp =
+    airTemp >= 0.5
+      ? 0
+      : Number(Math.min(0, airTemp - (humidity < 70 ? 1.8 : 1.0)).toFixed(1));
+
+  let derivedGrain: 'New' | 'Fine' | 'Coarse' | 'Faceted' = 'Fine';
+  if (snowfallCm >= 0.2) derivedGrain = 'New';
+  else if (airTemp >= -1 || precipMm > 0.3) derivedGrain = 'Coarse';
+  else if (airTemp <= -9 && humidity < 72) derivedGrain = 'Faceted';
+
+  let derivedTrack: 'Hard' | 'Glazed' | 'Soft' | 'Wet' | 'Powder' = 'Hard';
+  if (airTemp >= 0 || precipMm > 0.4) derivedTrack = 'Wet';
+  else if (snowfallCm >= 0.5 && airTemp <= -4) derivedTrack = 'Powder';
+  else if (snowfallCm >= 0.2) derivedTrack = 'Soft';
+  else if (humidity >= 85 && airTemp >= -3) derivedTrack = 'Glazed';
+
+  return { estimatedSnowTemp, derivedGrain, derivedTrack };
+}
+
+export async function fetchVenueHourlyForecast(
+  venueId: string,
+  lat: number,
+  lon: number
+): Promise<VenueForecastResponse> {
+  const cacheKey = `${CACHE_PREFIX}${venueId}`;
+
+  // Check fresh local cache first
+  let cached: VenueForecastResponse | null = null;
+  try {
+    const raw = localStorage.getItem(cacheKey);
+    if (raw) {
+      cached = JSON.parse(raw) as VenueForecastResponse;
+      if (Date.now() - new Date(cached.fetchedAt).getTime() < CACHE_TTL_MS) {
+        return { ...cached, fromCache: true };
+      }
+    }
+  } catch {
+    // ignore cache errors
+  }
+
+  try {
+    const url =
+      `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}` +
+      `&hourly=temperature_2m,relative_humidity_2m,snowfall,precipitation,weather_code,wind_speed_10m` +
+      `&forecast_days=5&timezone=auto`;
+
+    const resp = await fetch(url);
+    if (!resp.ok) throw new Error(`Weather API error (${resp.status})`);
+    const data = await resp.json();
+
+    const times: string[] = data?.hourly?.time || [];
+    const temps: number[] = data?.hourly?.temperature_2m || [];
+    const hums: number[] = data?.hourly?.relative_humidity_2m || [];
+    const snows: number[] = data?.hourly?.snowfall || [];
+    const precips: number[] = data?.hourly?.precipitation || [];
+    const codes: number[] = data?.hourly?.weather_code || [];
+    const winds: number[] = data?.hourly?.wind_speed_10m || [];
+
+    const dayMap = new Map<string, HourlyForecastSlot[]>();
+
+    for (let i = 0; i < times.length; i++) {
+      const iso = times[i];
+      const [dateKey, timePart] = iso.split('T');
+      const hourNum = Number((timePart || '00:00').split(':')[0]);
+      // Focus on race & morning test hours (06:00 - 18:00 in 2-hour steps)
+      if (hourNum < 6 || hourNum > 18 || hourNum % 2 !== 0) continue;
+
+      const airTemp = Math.round((temps[i] ?? -4) * 10) / 10;
+      const humidity = Math.round(hums[i] ?? 75);
+      const snowfallCm = Number((snows[i] ?? 0).toFixed(1));
+      const precipMm = Number((precips[i] ?? 0).toFixed(1));
+      const windKmh = Math.round(winds[i] ?? 8);
+      const weatherCode = codes[i] ?? 1;
+      const physics = deriveSnowPhysics(airTemp, humidity, snowfallCm, precipMm);
+
+      const slot: HourlyForecastSlot = {
+        isoTime: iso,
+        dateKey,
+        hourLabel: timePart.slice(0, 5),
+        airTemp,
+        estimatedSnowTemp: physics.estimatedSnowTemp,
+        humidity,
+        snowfallCm,
+        precipMm,
+        windKmh,
+        weatherCode,
+        conditionLabel: mapWeatherCode(weatherCode),
+        derivedGrain: physics.derivedGrain,
+        derivedTrack: physics.derivedTrack,
+      };
+
+      if (!dayMap.has(dateKey)) dayMap.set(dateKey, []);
+      dayMap.get(dateKey)!.push(slot);
+    }
+
+    const days = Array.from(dayMap.entries()).map(([dateKey, slots]) => {
+      const d = new Date(`${dateKey}T12:00:00`);
+      const label = d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+      const minTemp = Math.min(...slots.map((s) => s.airTemp));
+      const maxTemp = Math.max(...slots.map((s) => s.airTemp));
+      const totalSnowCm = Number(slots.reduce((a, b) => a + b.snowfallCm, 0).toFixed(1));
+      return { dateKey, label, minTemp, maxTemp, totalSnowCm, slots };
+    });
+
+    const result: VenueForecastResponse = {
+      venueId,
+      fetchedAt: new Date().toISOString(),
+      fromCache: false,
+      days,
+    };
+
+    try {
+      localStorage.setItem(cacheKey, JSON.stringify(result));
+    } catch {
+      // ignore storage quota errors
+    }
+
+    return result;
+  } catch (err) {
+    // Graceful offline fallback to stale cache if available
+    if (cached) {
+      return { ...cached, fromCache: true };
+    }
+    throw err;
+  }
+}
