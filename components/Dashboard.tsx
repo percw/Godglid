@@ -14,6 +14,7 @@ import {
 import { Ski, TestSession } from '../types';
 import { Card } from './Card';
 import { TodayPanel } from './TodayPanel';
+import { SkiMap } from './SkiMap';
 import { computeFleetAuthority, computeKickRanking, isGlideSession } from '../src/lib/analyticsEngine';
 import { useI18n } from '../src/lib/i18n';
 import { describeSki } from '../src/lib/describeSki';
@@ -256,6 +257,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
   return (
     <div className="space-y-6">
       <TodayPanel skis={skis} sessions={sessions} onSelectSki={onSelectSki} onStartTest={onOpenNewTest} />
+      <SkiMap skis={skis} sessions={sessions} onSelectSki={onSelectSki} />
 
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2">
         <div>

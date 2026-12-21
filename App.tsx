@@ -1807,16 +1807,22 @@ const App: React.FC = () => {
           <div className="no-print mx-4 sm:mx-6 mt-4 p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="text-xs">
               <strong className="text-[#0E1726] dark:text-[#F1F5F9]">
-                {lang === 'no' ? 'Google Sheets-økt utløpt.' : 'Google Sheets session expired.'}
+                {tx('Ikke koblet til Google-arket akkurat nå.', 'Not connected to the Google Sheet right now.')}
               </strong>{' '}
               <span className="text-[#475569] dark:text-[#94A3B8]">
-                {lang === 'no'
-                  ? `Du kan fortsette å logge offline (${offlineQueue.length} i kø), eller koble til Google for å synkronisere "${connectedSheetTitle}".`
-                  : `You can keep logging offline (${offlineQueue.length} queued), or reconnect Google to sync "${connectedSheetTitle}".`}
+                {offlineQueue.length === 0
+                  ? tx(
+                      'Du ser kopien på denne enheten og kan logge som vanlig.',
+                      'You are seeing the copy on this device and can log as usual.'
+                    )
+                  : tx(
+                      `Du kan logge som vanlig. ${offlineQueue.length === 1 ? 'Én endring' : `${offlineQueue.length} endringer`} venter på å bli sendt til arket.`,
+                      `You can log as usual. ${offlineQueue.length === 1 ? 'One change is' : `${offlineQueue.length} changes are`} waiting to be sent to the sheet.`
+                    )}
               </span>
             </div>
             <GoogleSignInButton
-              label={lang === 'no' ? 'Koble til Google Sheets' : 'Reconnect Google Sheets'}
+              label={tx('Koble til', 'Connect')}
               loading={authLoading}
               onClick={async () => {
                 const tok = await handleGoogleSignIn();
