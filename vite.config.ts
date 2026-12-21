@@ -4,7 +4,7 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig({
-  // Relative URLs, so the same build works on a domain root and on GitHub Pages /Godglid/
+  // Relative URLs, so the same build works on a domain root and in a subfolder
   base: './',
   server: {
     port: 3000,

@@ -48,7 +48,7 @@ npm run build
 
 Deploy the generated `dist/` folder to **GitHub Pages**, **Cloudflare Pages**, **Netlify**, or **Vercel**:
 
-For GitHub Pages, set **Settings > Pages > Source** to *GitHub Actions* and run the *Deploy to GitHub Pages* workflow.
+The hosted version runs on Vercel, which builds every push to `main` using `vercel.json`. Each host's domain must be listed under **Firebase Authentication > Settings > Authorized domains**, or sign-in fails.
 
 Google access uses the `drive.file` scope, so GodGlid only sees sheets it created or the user picked. In the Google Cloud project behind your Firebase app:
 
