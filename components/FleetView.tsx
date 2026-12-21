@@ -99,7 +99,7 @@ export const FleetView: React.FC<FleetViewProps> = ({
     const defaultOwner =
       selectedAthleteId !== 'ALL'
         ? selectedAthleteId
-        : athletes[0]?.id || 'ath_rosie';
+        : athletes[0]?.id || 'unassigned';
     setIsNewModal(true);
     setEditingSki({
       id: '',

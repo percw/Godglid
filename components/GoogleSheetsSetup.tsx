@@ -22,13 +22,17 @@ import {
   SheetConnectionInfo,
   SheetsAuthError,
 } from '../src/lib/googleSheetsService';
-import { INITIAL_SESSIONS, INITIAL_SKIS, INITIAL_TESTERS } from '../db';
+import type { WorkspaceData } from '../src/lib/workspaceMerge';
+import { useI18n } from '../src/lib/i18n';
+import { INITIAL_SESSIONS, INITIAL_SKIS } from '../db';
 
 interface GoogleSheetsSetupProps {
   user: User;
   accessToken: string | null;
   savedSpreadsheetId: string | null;
   savedSpreadsheetTitle: string | null;
+  localWorkspace: WorkspaceData | null;
+  onLocalWorkspaceMoved: () => void;
   onReconnectGoogle: () => Promise<string | null>;
   onConnectedSheet: (info: { spreadsheetId: string; title: string }) => void;
   onUseFirebaseInstead?: () => void;
@@ -42,6 +46,8 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
   accessToken,
   savedSpreadsheetId,
   savedSpreadsheetTitle,
+  localWorkspace,
+  onLocalWorkspaceMoved,
   onReconnectGoogle,
   onConnectedSheet,
   onUseFirebaseInstead,
@@ -50,6 +56,18 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
   onCancel,
 }) => {
   const [tab, setTab] = useState<'create' | 'connect'>(savedSpreadsheetId ? 'connect' : 'create');
+
+  const { lang } = useI18n();
+  const tx = (no: string, en: string) => (lang === 'no' ? no : en);
+  const localRecordCount = localWorkspace
+    ? localWorkspace.sessions.length + localWorkspace.skis.length
+    : 0;
+  const [includeLocalData, setIncludeLocalData] = useState(localRecordCount > 0);
+  const ownTester = {
+    id: 'tester_1',
+    name: user.displayName || 'Tester 1',
+    initials: (user.displayName || 'T1').slice(0, 2).toUpperCase(),
+  };
 
   // Option A: Create New Sheet
   const [teamName, setTeamName] = useState('');
@@ -126,16 +144,21 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
         },
       ];
 
+      const moveLocal = includeLocalData && localWorkspace !== null;
       const info = await createGodGlidSpreadsheet(token, {
         teamName: cleanTeam,
-        athletes,
-        testers: INITIAL_TESTERS,
-        skis: includeSampleData
+        athletes: moveLocal ? localWorkspace.athletes : athletes,
+        testers: moveLocal ? localWorkspace.testers : [ownTester],
+        teamProfile: moveLocal ? localWorkspace.teamProfile : undefined,
+        skis: moveLocal
+          ? localWorkspace.skis
+          : includeSampleData
           ? INITIAL_SKIS.map((s) => ({ ...s, owner_id: primaryAthleteId }))
           : [],
-        sessions: includeSampleData ? INITIAL_SESSIONS : [],
+        sessions: moveLocal ? localWorkspace.sessions : includeSampleData ? INITIAL_SESSIONS : [],
       });
 
+      if (moveLocal) onLocalWorkspaceMoved();
       onConnectedSheet({ spreadsheetId: info.spreadsheetId, title: info.title });
     } catch (err: any) {
       if (err instanceof SheetsAuthError && err.status === 401) {
@@ -167,7 +190,7 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
             team: inspected.title,
           },
         ],
-        testers: INITIAL_TESTERS,
+        testers: [ownTester],
         skis: [],
         sessions: [],
       });
@@ -192,10 +215,10 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
             <Logo size={36} />
             <div>
               <h1 className="font-display text-lg font-extrabold tracking-tight">
-                Connect Your Own Google Sheet
+                {tx('Koble til ditt eget Google-ark', 'Connect Your Own Google Sheet')}
               </h1>
               <p className="text-xs text-[#475569] dark:text-[#94A3B8]">
-                {user.email || user.displayName} · Your Google Sheet is your only backend
+                {user.email || user.displayName} · {tx('Dataene ligger i arket ditt', 'Your data stays in your sheet')}
               </p>
             </div>
           </div>
@@ -207,7 +230,7 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
                 onClick={onCancel}
                 className="text-xs font-semibold text-[#475569] dark:text-[#94A3B8] hover:text-[#0E1726] dark:hover:text-[#F1F5F9] cursor-pointer"
               >
-                Back
+                {tx('Tilbake', 'Back')}
               </button>
             )}
             <button
@@ -215,7 +238,7 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
               onClick={onSignOut}
               className="text-xs font-semibold text-[#475569] dark:text-[#94A3B8] hover:text-red-500 inline-flex items-center gap-1 cursor-pointer"
             >
-              <LogOut size={14} /> Sign Out
+              <LogOut size={14} /> {tx('Logg ut', 'Sign Out')}
             </button>
           </div>
         </div>
@@ -225,7 +248,7 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
           <div className="mx-6 mt-5 p-4 rounded-xl bg-[#0066FF]/5 dark:bg-[#00D2FF]/10 border border-[#0066FF]/30 dark:border-[#00D2FF]/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="space-y-0.5">
               <div className="text-xs font-bold text-[#0E1726] dark:text-[#F1F5F9]">
-                Authorize Google Sheets Session
+                {tx('Gi tilgang til Google Regneark', 'Authorize Google Sheets Session')}
               </div>
               <p className="text-xs text-[#475569] dark:text-[#94A3B8]">
                 {savedSpreadsheetTitle
@@ -234,7 +257,7 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
               </p>
             </div>
             <GoogleSignInButton
-              label="Authorize Sheets"
+              label={tx('Gi tilgang', 'Authorize Sheets')}
               loading={busy}
               onClick={async () => {
                 setBusy(true);
@@ -276,7 +299,7 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
                   : 'text-[#475569] dark:text-[#94A3B8]'
               }`}
             >
-              <PlusCircle size={15} /> Create New Sheet
+              <PlusCircle size={15} /> {tx('Nytt ark', 'New sheet')}
             </button>
             <button
               type="button"
@@ -290,7 +313,7 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
                   : 'text-[#475569] dark:text-[#94A3B8]'
               }`}
             >
-              <Link2 size={15} /> Connect Existing Sheet
+              <Link2 size={15} /> {tx('Bruk et ark som finnes', 'Use an existing sheet')}
             </button>
           </div>
         </div>
@@ -307,7 +330,7 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-[#475569] dark:text-[#94A3B8] mb-1.5">
-                    Team / Club Name
+                    {tx('Lag eller klubb', 'Team / Club Name')}
                   </label>
                   <input
                     type="text"
@@ -319,7 +342,7 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-[#475569] dark:text-[#94A3B8] mb-1.5">
-                    First Athlete Name
+                    {tx('Første utøver', 'First Athlete Name')}
                   </label>
                   <input
                     type="text"
@@ -331,6 +354,22 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
                 </div>
               </div>
 
+              {localRecordCount > 0 && localWorkspace && (
+                <label className="flex items-start gap-3 p-3.5 rounded-xl bg-[#059669]/10 border border-[#059669]/30 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={includeLocalData}
+                    onChange={(e) => setIncludeLocalData(e.target.checked)}
+                    className="mt-0.5"
+                  />
+                  <span className="text-xs font-bold">
+                    {lang === 'no'
+                      ? `Ta med ${localWorkspace.sessions.length} tester og ${localWorkspace.skis.length} skipar fra denne enheten`
+                      : `Bring ${localWorkspace.sessions.length} tests and ${localWorkspace.skis.length} ski pairs from this device`}
+                  </span>
+                </label>
+              )}
+
               <label className="flex items-start gap-3 p-3.5 rounded-xl bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B] cursor-pointer">
                 <input
                   type="checkbox"
@@ -340,10 +379,10 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
                 />
                 <div className="space-y-0.5">
                   <div className="text-xs font-bold">
-                    Optionally pre-populate with World Cup sample tests
+                    {tx('Fyll arket med eksempeltester', 'Optionally pre-populate with World Cup sample tests')}
                   </div>
                   <p className="text-[11px] text-[#475569] dark:text-[#94A3B8]">
-                    Leave unchecked for a clean empty Google Sheet ready for your own ski park.
+                    {tx('La stå tomt hvis du vil starte med et blankt ark.', 'Leave unchecked for a clean empty Google Sheet ready for your own ski park.')}
                   </p>
                 </div>
               </label>
@@ -351,12 +390,12 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
               <div className="p-3.5 rounded-xl bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B] text-xs text-[#475569] dark:text-[#94A3B8] space-y-1">
                 <div className="font-bold text-[#0E1726] dark:text-[#F1F5F9] flex items-center gap-1.5">
                   <FileSpreadsheet size={14} className="text-[#059669] dark:text-[#10B981]" />
-                  Creates 5 human-readable tabs in your Google Drive
+                  {tx('Lager fem faner i Google Disk', 'Creates 5 human-readable tabs in your Google Drive')}
                 </div>
                 <p className="font-mono text-[11px]">
                   GodGlid_Config · GodGlid_Athletes · GodGlid_Testers · GodGlid_Skis · GodGlid_Sessions
                 </p>
-                <p>Share the spreadsheet with teammates in Google Sheets so everyone syncs to the exact same file.</p>
+                <p>{tx('Del arket med teamet i Google Regneark, så synkroniserer alle mot samme fil.', 'Share the spreadsheet with teammates in Google Sheets so everyone syncs to the same file.')}</p>
               </div>
 
               <button
@@ -367,11 +406,11 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
               >
                 {busy ? (
                   <>
-                    <Loader2 size={16} className="animate-spin" /> Creating Google Sheet...
+                    <Loader2 size={16} className="animate-spin" /> {tx('Oppretter ark ...', 'Creating Google Sheet...')}
                   </>
                 ) : (
                   <>
-                    Create My GodGlid Google Sheet <ArrowRight size={16} />
+                    {tx('Opprett Google-ark', 'Create Google Sheet')} <ArrowRight size={16} />
                   </>
                 )}
               </button>
@@ -381,7 +420,7 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
               <form onSubmit={handleInspect} className="space-y-3">
                 <div>
                   <label className="block text-xs font-semibold text-[#475569] dark:text-[#94A3B8] mb-1.5">
-                    Google Sheet URL or Spreadsheet ID
+                    {tx('Lenke til Google-arket', 'Google Sheet URL or Spreadsheet ID')}
                   </label>
                   <div className="flex gap-2">
                     <input
@@ -396,11 +435,11 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
                       disabled={busy || needsReauth}
                       className="h-10 px-4 rounded-lg bg-[#0066FF] hover:bg-[#0052CC] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                     >
-                      {busy ? <Loader2 size={14} className="animate-spin" /> : 'Inspect'}
+                      {busy ? <Loader2 size={14} className="animate-spin" /> : tx('Sjekk', 'Check')}
                     </button>
                   </div>
                   <p className="text-[11px] text-[#475569] dark:text-[#94A3B8] mt-1.5">
-                    Paste your own sheet link or one shared with you by your Head Wax Technician.
+                    {tx('Lim inn lenken til ditt eget ark, eller et ark noen har delt med deg.', 'Paste your own sheet link or one shared with you by your Head Wax Technician.')}
                   </p>
                 </div>
               </form>
@@ -430,7 +469,7 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
                       }
                       className="w-full h-10 rounded-lg bg-[#059669] hover:bg-[#047857] text-white text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
                     >
-                      Open This Google Sheet Workspace <ArrowRight size={15} />
+                      {tx('Åpne arket', 'Open the sheet')} <ArrowRight size={15} />
                     </button>
                   ) : (
                     <div className="space-y-3">
@@ -444,7 +483,7 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
                         onClick={() => setConfirmInitOpen(true)}
                         className="w-full h-10 rounded-lg bg-[#0066FF] hover:bg-[#0052CC] text-white text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
                       >
-                        Add GodGlid Tabs &amp; Connect <ArrowRight size={15} />
+                        {tx('Legg til faner og koble til', 'Add tabs and connect')} <ArrowRight size={15} />
                       </button>
                     </div>
                   )}
@@ -493,12 +532,12 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
               </div>
               <div className="space-y-1">
                 <h3 className="font-display text-base font-bold">
-                  Create New Google Sheet in Your Account?
+                  {tx('Opprette nytt Google-ark på kontoen din?', 'Create New Google Sheet in Your Account?')}
                 </h3>
                 <p className="text-xs text-[#475569] dark:text-[#94A3B8] leading-relaxed">
                   This will create a new spreadsheet titled{' '}
                   <strong>"GodGlid — {teamName.trim() || 'Nordic Ski Team'}"</strong> with 5 tabs (Config, Athletes, Testers, Skis, Sessions)
-                  {includeSampleData ? ' and seed World Cup sample records.' : ' with empty headers ready for your team.'}
+                  {includeLocalData ? ' and copy in the data from this device.' : includeSampleData ? ' and seed World Cup sample records.' : ' with empty headers ready for your team.'}
                 </p>
               </div>
             </div>
@@ -515,7 +554,7 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
                 onClick={handleExecuteCreate}
                 className="h-9 px-4 rounded-lg bg-[#059669] hover:bg-[#047857] text-white text-xs font-bold cursor-pointer"
               >
-                Confirm &amp; Create Sheet
+                {tx('Opprett ark', 'Confirm & Create Sheet')}
               </button>
             </div>
           </div>

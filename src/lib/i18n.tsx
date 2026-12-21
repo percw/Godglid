@@ -19,7 +19,7 @@ const DICTIONARY: Record<string, { en: string; no: string }> = {
   'nav.fleet': { en: 'Ski Park', no: 'Skipark' },
   'nav.fleet.short': { en: 'Park', no: 'Park' },
   'nav.history': { en: 'History & Import', no: 'Historikk' },
-  'nav.history.short': { en: 'History', no: 'Logg' },
+  'nav.history.short': { en: 'History', no: 'Historikk' },
   'nav.settings': { en: 'Team & Open Source', no: 'Lag & Åpen Kilde' },
   'nav.settings.short': { en: 'Settings', no: 'Oppsett' },
 
@@ -33,6 +33,7 @@ const DICTIONARY: Record<string, { en: string; no: string }> = {
   'sync.scanQr': { en: 'Scan QR', no: 'Skann QR' },
   'sync.pairs': { en: 'pairs', no: 'par' },
   'sync.sessions': { en: 'sessions', no: 'økter' },
+  'sync.localOnly': { en: 'This device only', no: 'Kun denne enheten' },
   'sync.connectSheet': { en: 'Connect Google Sheet', no: 'Koble Google-ark' },
 
   // Race Lab & Weather

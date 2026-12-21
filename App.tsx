@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   LayoutDashboard,
   Target,
@@ -69,20 +69,29 @@ import {
 import {
   getSpreadsheetUrl,
   loadWorkspaceFromSheet,
+  mergeAndSyncToSheet,
   SHEET_TABS,
   SheetsAuthError,
-  syncSelectedTabsToSheet,
 } from './src/lib/googleSheetsService';
 import {
   clearOfflineQueue,
   getTouchedTabs,
   loadOfflineQueue,
   loadOfflineSnapshot,
+  loadSyncBase,
   OfflineQueueItem,
   saveOfflineQueue,
   saveOfflineSnapshot,
+  saveSyncBase,
   SheetTabKey,
 } from './src/lib/offlineQueue';
+import { mergeWorkspace, WorkspaceData } from './src/lib/workspaceMerge';
+import {
+  clearLocalWorkspace,
+  createLocalWorkspace,
+  loadLocalWorkspace,
+  saveLocalWorkspace,
+} from './src/lib/localWorkspace';
 import { LanguageToggle, useI18n } from './src/lib/i18n';
 import {
   deleteOwnCommunityTest,
@@ -163,6 +172,9 @@ const App: React.FC = () => {
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [isDemoMode, setIsDemoMode] = useState(false);
+  // True when the account-free mode holds the user's own data instead of the sample data
+  const [isOwnLocalData, setIsOwnLocalData] = useState(false);
+  const [localWorkspace, setLocalWorkspace] = useState<WorkspaceData | null>(loadLocalWorkspace);
 
   const [backendPref, setBackendPref] = useState<BackendPreference>(() => {
     try {
@@ -214,6 +226,13 @@ const App: React.FC = () => {
   const [skis, setSkis] = useState<Ski[]>([]);
   const [sessions, setSessions] = useState<TestSession[]>([]);
 
+  // Latest workspace and queue, so several edits in the same tick build on each other
+  const workspaceRef = useRef<WorkspaceData | null>(null);
+  workspaceRef.current = teamProfile
+    ? { teamProfile, athletes, testers, skis, sessions }
+    : null;
+  const queueRef = useRef<OfflineQueueItem[]>(offlineQueue);
+
   // Navigation & Modal UI State
   const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard');
   const [selectedAthleteId, setSelectedAthleteId] = useState<string>('ALL');
@@ -254,6 +273,11 @@ const App: React.FC = () => {
     onConfirm?: () => void;
   }>({ isOpen: false, type: 'info', title: '', message: '' });
 
+  const [communityWanted, setCommunityWanted] = useState(false);
+  useEffect(() => {
+    if (activeTab === 'community' || publishModalSessionId !== undefined) setCommunityWanted(true);
+  }, [activeTab, publishModalSessionId]);
+
   const refreshCommunityData = useCallback(async (uid: string | null) => {
     if (!uid) {
       setCommunityContributor(null);
@@ -288,13 +312,14 @@ const App: React.FC = () => {
 
   useEffect(() => {
     if (user?.uid && !isDemoMode) {
-      refreshCommunityData(user.uid);
+      // Reads count against the shared free Firestore quota, so wait until someone looks
+      if (communityWanted) refreshCommunityData(user.uid);
     } else {
       setCommunityContributor(null);
       setCommunityTeasers([]);
       setCommunityTests([]);
     }
-  }, [user?.uid, isDemoMode, refreshCommunityData]);
+  }, [user?.uid, isDemoMode, communityWanted, refreshCommunityData]);
 
   // Track browser online / offline connectivity for cold-weather stadium use
   useEffect(() => {
@@ -310,7 +335,8 @@ const App: React.FC = () => {
 
   // Keep offlineQueue synced when connectedSheetId changes
   useEffect(() => {
-    setOfflineQueue(loadOfflineQueue(connectedSheetId));
+    queueRef.current = loadOfflineQueue(connectedSheetId);
+    setOfflineQueue(queueRef.current);
   }, [connectedSheetId]);
 
   // Verify Firestore reachability once on boot
@@ -385,8 +411,16 @@ const App: React.FC = () => {
         );
         if (forceOverwriteDrafts) {
           clearOfflineQueue(spreadsheetId);
+          queueRef.current = [];
           setOfflineQueue([]);
         }
+        saveSyncBase(spreadsheetId, {
+          teamProfile: data.teamProfile,
+          athletes: data.athletes,
+          testers: data.testers,
+          skis: data.skis,
+          sessions: data.sessions,
+        });
         saveOfflineSnapshot({
           spreadsheetId: data.spreadsheetId,
           title: data.title,
@@ -523,6 +557,7 @@ const App: React.FC = () => {
   const enterDemoMode = () => {
     setAuthError(null);
     setIsDemoMode(true);
+    setIsOwnLocalData(false);
     try {
       const savedTeam = localStorage.getItem(STORAGE_KEYS.TEAM);
       const savedAthletes = localStorage.getItem(STORAGE_KEYS.ATHLETES);
@@ -543,6 +578,24 @@ const App: React.FC = () => {
       setSkis(INITIAL_SKIS);
       setSessions(INITIAL_SESSIONS);
     }
+  };
+
+  const applyWorkspace = (data: WorkspaceData) => {
+    setTeamProfile(data.teamProfile);
+    setMembers([]);
+    setAthletes(data.athletes);
+    setTesters(data.testers);
+    setSkis(data.skis);
+    setSessions(data.sessions);
+  };
+
+  const enterOwnLocalWorkspace = () => {
+    const workspace = localWorkspace || createLocalWorkspace(lang);
+    setAuthError(null);
+    applyWorkspace(workspace);
+    setIsOwnLocalData(true);
+    setIsDemoMode(true);
+    setActiveTab(workspace.sessions.length > 0 ? 'dashboard' : 'input');
   };
 
   const handleGoogleSignIn = async (): Promise<string | null> => {
@@ -594,6 +647,17 @@ const App: React.FC = () => {
     isDemoMode || !user ? 'demo' : backendPref;
   const waxInventory = teamProfile?.waxInventory || DEFAULT_WAX_INVENTORY;
 
+  const showStorageFullWarning = () =>
+    setFeedback({
+      isOpen: true,
+      type: 'error',
+      title: lang === 'no' ? 'Ikke lagret på enheten' : 'Not saved on this device',
+      message:
+        lang === 'no'
+          ? 'Nettleseren har ikke plass til flere data. Ikke lukk siden før du har synkronisert til Google-arket eller eksportert en sikkerhetskopi.'
+          : 'The browser has no room for more data. Keep this page open until you have synced to your Google Sheet or exported a backup.',
+    });
+
   // --- OFFLINE DRAFT QUEUE & ONE-CLICK BATCH SYNC TO GOOGLE SHEETS ---
   const stageSheetDraft = (
     tab: SheetTabKey | 'ALL',
@@ -607,12 +671,26 @@ const App: React.FC = () => {
     },
     destructive = false
   ) => {
-    const resolvedTeam =
-      nextState.teamProfile !== undefined ? nextState.teamProfile : teamProfile;
-    const resolvedAthletes = nextState.athletes ?? athletes;
-    const resolvedTesters = nextState.testers ?? testers;
-    const resolvedSkis = nextState.skis ?? skis;
-    const resolvedSessions = nextState.sessions ?? sessions;
+    const current: WorkspaceData = workspaceRef.current || {
+      teamProfile: {
+        id: connectedSheetId || 'local',
+        name: connectedSheetTitle || 'Team',
+        created_at: new Date().toISOString(),
+        waxInventory,
+      },
+      athletes,
+      testers,
+      skis,
+      sessions,
+    };
+    const next: WorkspaceData = {
+      teamProfile: nextState.teamProfile || current.teamProfile,
+      athletes: nextState.athletes ?? current.athletes,
+      testers: nextState.testers ?? current.testers,
+      skis: nextState.skis ?? current.skis,
+      sessions: nextState.sessions ?? current.sessions,
+    };
+    workspaceRef.current = next;
 
     if (nextState.teamProfile !== undefined) setTeamProfile(nextState.teamProfile);
     if (nextState.athletes) setAthletes(nextState.athletes);
@@ -622,20 +700,11 @@ const App: React.FC = () => {
 
     if (!connectedSheetId) return;
 
-    saveOfflineSnapshot({
+    const snapshotSaved = saveOfflineSnapshot({
       spreadsheetId: connectedSheetId,
       title: connectedSheetTitle || 'GodGlid Google Sheet',
       savedAt: new Date().toISOString(),
-      teamProfile: resolvedTeam || {
-        id: connectedSheetId,
-        name: connectedSheetTitle || 'Team',
-        created_at: new Date().toISOString(),
-        waxInventory,
-      },
-      athletes: resolvedAthletes,
-      testers: resolvedTesters,
-      skis: resolvedSkis,
-      sessions: resolvedSessions,
+      ...next,
     });
 
     const entry: OfflineQueueItem = {
@@ -645,9 +714,10 @@ const App: React.FC = () => {
       summary,
       destructive,
     };
-    const nextQueue = [...offlineQueue, entry];
-    setOfflineQueue(nextQueue);
-    saveOfflineQueue(connectedSheetId, nextQueue);
+    queueRef.current = [...queueRef.current, entry];
+    setOfflineQueue(queueRef.current);
+    const queueSaved = saveOfflineQueue(connectedSheetId, queueRef.current);
+    if (!snapshotSaved || !queueSaved) showStorageFullWarning();
   };
 
   // Explicit confirmation dialog before pushing the batched offline draft queue to Google Sheets
@@ -698,20 +768,46 @@ const App: React.FC = () => {
 
         setSheetSyncing(true);
         try {
-          await syncSelectedTabsToSheet(token, connectedSheetId, touched, {
-            team: teamProfile || {
-              id: connectedSheetId,
-              name: connectedSheetTitle || 'Team',
-              created_at: new Date().toISOString(),
-              waxInventory,
-            },
-            athletes,
-            testers,
-            skis,
-            sessions,
+          const local = workspaceRef.current;
+          if (!local) return;
+          const sentIds = new Set(queueRef.current.map((q) => q.id));
+          const { merged, conflicts, title } = await mergeAndSyncToSheet(
+            token,
+            connectedSheetId,
+            getTouchedTabs(queueRef.current),
+            loadSyncBase(connectedSheetId),
+            local
+          );
+          // Edits made while the request was running stay queued on top of the synced rows
+          const remaining = queueRef.current.filter((q) => !sentIds.has(q.id));
+          const nextWorkspace =
+            remaining.length > 0 && workspaceRef.current
+              ? mergeWorkspace(local, workspaceRef.current, merged).merged
+              : {
+                  teamProfile: merged.teamProfile,
+                  athletes: merged.athletes,
+                  testers: merged.testers,
+                  skis: merged.skis,
+                  sessions: merged.sessions,
+                };
+          workspaceRef.current = nextWorkspace;
+          applyWorkspace(nextWorkspace);
+          saveSyncBase(connectedSheetId, merged);
+          saveOfflineSnapshot({
+            spreadsheetId: connectedSheetId,
+            title,
+            savedAt: new Date().toISOString(),
+            ...nextWorkspace,
           });
-          clearOfflineQueue(connectedSheetId);
-          setOfflineQueue([]);
+          queueRef.current = remaining;
+          setOfflineQueue(remaining);
+          saveOfflineQueue(connectedSheetId, remaining);
+          const conflictNote =
+            conflicts.length === 0
+              ? ''
+              : lang === 'no'
+              ? `\n\nEndret både her og i arket: ${conflicts.slice(0, 8).join(', ')}. Din versjon ble beholdt, unntatt der du slettet noe en annen hadde endret.`
+              : `\n\nChanged both here and in the sheet: ${conflicts.slice(0, 8).join(', ')}. Your version was kept, except where you deleted something a teammate had edited.`;
           setSheetLastSynced(
             new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
           );
@@ -721,8 +817,8 @@ const App: React.FC = () => {
             title: lang === 'no' ? 'Synkronisert til Google Sheets' : 'Synced to Google Sheet',
             message:
               lang === 'no'
-                ? `Oppdaterte ${tabNames.join(', ')} i "${connectedSheetTitle || 'Google-arket'}".`
-                : `Updated ${tabNames.join(', ')} in "${connectedSheetTitle || 'your Google Sheet'}".`,
+                ? `Oppdaterte ${tabNames.join(', ')} i "${connectedSheetTitle || 'Google-arket'}".${conflictNote}`
+                : `Updated ${tabNames.join(', ')} in "${connectedSheetTitle || 'your Google Sheet'}".${conflictNote}`,
           });
         } catch (err: any) {
           if (err instanceof SheetsAuthError && err.status === 401) {
@@ -771,6 +867,8 @@ const App: React.FC = () => {
   };
 
   const persistDemo = (key: string, val: unknown) => {
+    // The user's own local data is saved as one workspace by the effect below
+    if (isOwnLocalData) return;
     try {
       localStorage.setItem(key, JSON.stringify(val));
     } catch {
@@ -778,10 +876,17 @@ const App: React.FC = () => {
     }
   };
 
+  useEffect(() => {
+    if (!isDemoMode || !isOwnLocalData || !teamProfile) return;
+    const workspace = { teamProfile, athletes, testers, skis, sessions };
+    setLocalWorkspace(workspace);
+    if (!saveLocalWorkspace(workspace)) showStorageFullWarning();
+  }, [isDemoMode, isOwnLocalData, teamProfile, athletes, testers, skis, sessions]);
+
   // --- UNIFIED CRUD HANDLERS (GOOGLE SHEETS OFFLINE QUEUE / FIREBASE / DEMO) ---
   const handleSaveSession = async (newSession: TestSession) => {
     if (activeBackendMode === 'sheets') {
-      const next = [newSession, ...sessions];
+      const next = [newSession, ...(workspaceRef.current?.sessions || sessions)];
       stageSheetDraft(
         'SESSIONS',
         `Logged ${newSession.is_blind_test ? 'blind ' : ''}session "${newSession.location}" (${newSession.results.length} rows)`,
@@ -873,7 +978,9 @@ const App: React.FC = () => {
     }
   };
 
-  const handleAddSkis = async (newSkis: Ski[]) => {
+  const handleAddSkis = async (candidates: Ski[]) => {
+    // The logger may only see one athlete's skis, so never overwrite a pair that already exists
+    const newSkis = candidates.filter((c) => !skis.some((s) => s.id === c.id));
     if (newSkis.length === 0) return;
     if (activeBackendMode === 'sheets') {
       const map = new Map<string, Ski>(skis.map((s) => [s.id, s]));
@@ -1159,6 +1266,8 @@ const App: React.FC = () => {
         theme={theme}
         onToggleTheme={toggleTheme}
         onStartDemo={enterDemoMode}
+        onStartLocal={enterOwnLocalWorkspace}
+        hasLocalData={Boolean(localWorkspace)}
         onGoogleSignIn={async () => {
           await handleGoogleSignIn();
         }}
@@ -1193,6 +1302,11 @@ const App: React.FC = () => {
         accessToken={sheetsToken}
         savedSpreadsheetId={connectedSheetId}
         savedSpreadsheetTitle={connectedSheetTitle}
+        localWorkspace={localWorkspace}
+        onLocalWorkspaceMoved={() => {
+          clearLocalWorkspace();
+          setLocalWorkspace(null);
+        }}
         onReconnectGoogle={handleGoogleSignIn}
         onConnectedSheet={async ({ spreadsheetId, title }) => {
           switchBackendPreference('sheets');
@@ -1472,7 +1586,7 @@ const App: React.FC = () => {
                 <>
                   <span>·</span>
                   <span className="inline-flex items-center gap-1 text-[#059669] dark:text-[#10B981] font-semibold">
-                    <Sparkles size={11} /> Demo
+                    <Sparkles size={11} /> {isOwnLocalData ? t('sync.localOnly') : 'Demo'}
                   </span>
                 </>
               )}

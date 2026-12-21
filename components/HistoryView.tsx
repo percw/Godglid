@@ -200,7 +200,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
             existingSkiIds.add(skiId);
             newSkis.push({
               id: skiId,
-              owner_id: athletes[0]?.id || 'ath_rosie',
+              owner_id: athletes[0]?.id || 'unassigned',
               brand: 'Rossignol',
               model: 'CSV Import',
               technique: 'Skate',

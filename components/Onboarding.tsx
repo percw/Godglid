@@ -35,7 +35,7 @@ export const Onboarding: React.FC<OnboardingProps> = ({
   const [loadWorldCupSample, setLoadWorldCupSample] = useState(true);
   const [athleteInput, setAthleteInput] = useState('');
   const [athletes, setAthletes] = useState<Athlete[]>([
-    { id: 'ath_rosie', name: 'Rosie', avatar_initials: 'RO', team: 'Team Norway' },
+    { id: 'ath_demo', name: 'Demo Skier', avatar_initials: 'DS', team: 'Demo Team' },
   ]);
 
   const [inviteCode, setInviteCode] = useState('');
@@ -77,7 +77,7 @@ export const Onboarding: React.FC<OnboardingProps> = ({
           ? athletes.map((a) => ({ ...a, team: teamName.trim() }))
           : [
               {
-                id: 'ath_rosie',
+                id: 'ath_demo',
                 name: user.displayName?.split(' ')[0] || 'Athlete 1',
                 avatar_initials: (user.displayName || 'A1').slice(0, 2).toUpperCase(),
                 team: teamName.trim(),

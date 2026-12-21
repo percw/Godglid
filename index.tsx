@@ -14,3 +14,12 @@ root.render(
     </ErrorBoundary>
   </React.StrictMode>
 );
+
+// Production only: a cached shell would hide changes during development
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch((err) => {
+      console.warn('Offline mode is unavailable:', err);
+    });
+  });
+}

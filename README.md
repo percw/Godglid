@@ -30,11 +30,11 @@ All any club, wax technician, or national team needs is a **standard Google acco
 ## Quick Start (Local Development)
 
 ```bash
-npm install
+npm ci
 npm run dev
 ```
 
-App runs on `http://localhost:3000`.
+App runs on `http://localhost:3000`. Requires Node 24.12 or newer. Run `npm test` before opening a pull request.
 
 ---
 
@@ -47,6 +47,8 @@ npm run build
 ```
 
 Deploy the generated `dist/` folder to **GitHub Pages**, **Cloudflare Pages**, **Netlify**, or **Vercel**:
+
+For GitHub Pages, set **Settings > Pages > Source** to *GitHub Actions* and run the *Deploy to GitHub Pages* workflow.
 
 1. Ensure your Firebase Web Config + Google OAuth Authorized JavaScript Origins include your static domain.
 2. All core features work 100% client-side:
@@ -62,13 +64,17 @@ Deploy the generated `dist/` folder to **GitHub Pages**, **Cloudflare Pages**, *
 
 ## Open Google Sheets Schema
 
+One row per test result: a session with eight pairs takes eight rows that share `session_id`.
+
 | Tab Name | Columns |
 | --- | --- |
-| `GodGlid_Config` | `team_id`, `team_name`, `wax_inventory_json`, `race_bags_json`, `updated_at` |
+| `GodGlid_Config` | `key`, `value` (rows: `team_name`, `created_at`, `wax_inventory_json`, `race_bags_json`) |
 | `GodGlid_Athletes` | `id`, `name`, `avatar_initials`, `team` |
 | `GodGlid_Testers` | `id`, `name`, `initials` |
-| `GodGlid_Skis` | `id`, `nickname`, `owner_id`, `brand`, `model`, `technique`, `construction`, `grind`, `structure`, `is_active`, `fa`, `hr`, `p1`, `p2`, `created_at`, `current_grind_since`, `grind_history_json` |
-| `GodGlid_Sessions` | `id`, `date`, `location`, `session_type`, `product_category`, `test_mode`, `protocol`, `tester_name`, `air_temp`, `snow_temp`, `humidity`, `snow_type`, `grain_shape`, `track_state`, `notes`, `results_json`, `is_blind_test` |
+| `GodGlid_Skis` | `id`, `nickname`, `owner_id`, `brand`, `model`, `technique`, `construction`, `grind`, `structure`, `fa`, `hr`, `p1`, `p2`, `is_active`, `created_at`, `current_grind_since`, `grind_history_json` |
+| `GodGlid_Sessions` | `session_id`, `date`, `location`, `session_type`, `product_category`, `test_mode`, `protocol`, `tester_name`, `air_temp`, `snow_temp`, `humidity`, `snow_type`, `grain_shape`, `track_state`, `notes`, `result_id`, `rank`, `ski_id`, `product_name`, `bib`, `diff_cm`, `grind`, `structure`, `is_race_pair`, `feeling`, `kick_score`, `glide_score`, `is_blind_test`, `blind_code` |
+
+Sync compares three versions: the sheet as it was last read, this device, and the sheet now. Only your own changes are written on top of teammates' rows. If both sides changed the same record, yours is kept and the app names the record.
 
 ---
 
