@@ -71,6 +71,9 @@ const SESSION_HEADERS = [
   'glide_score',
   'is_blind_test',
   'blind_code',
+  'kick_base',
+  'kick_middle',
+  'kick_top',
 ];
 
 const TAB_HEADERS: Record<string, string[]> = {
@@ -290,6 +293,9 @@ function serializeSessions(sessions: TestSession[]): (string | number | boolean)
         r.glide_score ?? '',
         s.is_blind_test ? 'TRUE' : 'FALSE',
         r.blind_code || '',
+        r.kick_base || '',
+        r.kick_middle || '',
+        r.kick_top || '',
       ]);
     }
   }
@@ -642,6 +648,9 @@ export async function loadWorkspaceFromSheet(
       kick_score: parseOptionalNumber(r[25]),
       glide_score: parseOptionalNumber(r[26]),
       blind_code: r[28] || undefined,
+      kick_base: r[29] || undefined,
+      kick_middle: r[30] || undefined,
+      kick_top: r[31] || undefined,
     };
 
     sessionMap.get(sessId)!.results.push(result);

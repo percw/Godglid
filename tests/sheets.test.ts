@@ -229,3 +229,12 @@ test('overview numbers match the tests', () => {
   assert.deepEqual(untested.slice(5, 14), [0, 0, null, 0, null, null, 0, null, '']);
   assert.equal(first[13], '2026-02-01');
 });
+
+test('kick wax layers are stored in the sheet', async () => {
+  const layers = { kick_base: 'Grunnvoks', kick_middle: 'Festevoks kald', kick_top: 'Klister' };
+  const loaded = await seed([
+    session('k', { protocol: 'Kick', results: [{ id: 'r', ski_id: 'K1', rank: 1, diff_cm: 0, kick_score: 8, ...layers }] }),
+  ]);
+  const { kick_base, kick_middle, kick_top } = loaded.sessions[0].results[0];
+  assert.deepEqual({ kick_base, kick_middle, kick_top }, layers);
+});

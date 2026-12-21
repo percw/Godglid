@@ -781,6 +781,11 @@ export const SessionInput: React.FC<SessionInputProps> = ({
               list="tester-pool"
               className="w-full h-10 px-3 rounded-lg bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B]"
             />
+            <datalist id="kick-wax-pool">
+              {waxInventory.map((w) => (
+                <option key={w} value={w} />
+              ))}
+            </datalist>
             <datalist id="tester-pool">
               {testers.map((t) => (
                 <option key={t.id} value={t.name} />
@@ -1299,6 +1304,32 @@ export const SessionInput: React.FC<SessionInputProps> = ({
                               ))}
                             </select>
                           </label>
+                        </div>
+                      )}
+
+                      {mode === 'kick' && (
+                        <div className="grid grid-cols-3 gap-2 w-full sm:w-auto sm:flex-1 text-xs">
+                          {(
+                            [
+                              ['kick_base', tx('Base', 'Base')],
+                              ['kick_middle', tx('Mellomlag', 'Middle')],
+                              ['kick_top', tx('Toppvoks', 'Top wax')],
+                            ] as const
+                          ).map(([field, label]) => (
+                            <label key={field} className="space-y-1 min-w-0">
+                              <span className="block font-semibold">{label}</span>
+                              <input
+                                type="text"
+                                list="kick-wax-pool"
+                                maxLength={80}
+                                value={r[field] ?? ''}
+                                onChange={(e) =>
+                                  updateResult(r.id, { [field]: e.target.value || undefined })
+                                }
+                                className="w-full h-11 px-2 rounded-lg bg-white dark:bg-[#0B0F17] border border-[#E2E8F0] dark:border-[#1E293B]"
+                              />
+                            </label>
+                          ))}
                         </div>
                       )}
 

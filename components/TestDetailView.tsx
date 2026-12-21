@@ -145,7 +145,9 @@ export const TestDetailView: React.FC<TestDetailViewProps> = ({
                     {draft.session_type === 'Product' ? 'Wax / Product' : 'Ski Pair'}
                   </th>
                   <th className="py-2.5 px-3">Grind / Spec</th>
-                  <th className="py-2.5 px-3">Gap (cm)</th>
+                  <th className="py-2.5 px-3">
+                    {draft.protocol === 'Kick' ? 'Kick / Glide' : 'Gap (cm)'}
+                  </th>
                   <th className="py-2.5 px-3 text-right">Call</th>
                 </tr>
               </thead>
@@ -178,9 +180,16 @@ export const TestDetailView: React.FC<TestDetailViewProps> = ({
                       <td className="py-2.5 px-3 text-[#475569] dark:text-[#94A3B8]">
                         {r.grind || ski?.grind || 'Base'}
                         {ski ? ` · ${ski.construction}` : ''}
+                        {[r.kick_base, r.kick_middle, r.kick_top].some(Boolean) && (
+                          <div className="mt-0.5">
+                            {[r.kick_base, r.kick_middle, r.kick_top].filter(Boolean).join(' + ')}
+                          </div>
+                        )}
                       </td>
                       <td className="py-2.5 px-3 tabular-nums">
-                        {editing ? (
+                        {draft.protocol === 'Kick' ? (
+                          `${r.kick_score ?? '–'} / ${r.glide_score ?? '–'}`
+                        ) : editing ? (
                           <input
                             type="number"
                             value={r.diff_cm}
