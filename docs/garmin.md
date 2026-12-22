@@ -24,7 +24,7 @@ You need the [Connect IQ SDK](https://developer.garmin.com/connect-iq/sdk/) and 
 
 ```bash
 cd garmin
-monkeyc -f monkey.jungle -d fenix7 -o bin/godglid.prg -y developer_key.der   # one watch
+monkeyc -f monkey.jungle -d fr970 -o bin/godglid.prg -y developer_key.der   # one watch
 monkeyc -f monkey.jungle -e -o bin/godglid.iq -y developer_key.der           # the store package
 ```
 
