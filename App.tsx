@@ -904,16 +904,16 @@ const App: React.FC = () => {
       );
       syncFailuresRef.current = 0;
       if (renamed.length > 0) {
-        setFeedback({
-          isOpen: true,
-          type: 'info',
-          title: tx('Noen andre har samme skinummer', 'Someone else has the same ski number'),
-          message: tx(
-            `Disse parene har fått nytt navn i arket: ${renamed.map((r) => `${r.from} heter nå ${r.to}`).join(', ')}. Testene dine følger med.`,
-            `These pairs have a new name in the sheet: ${renamed.map((r) => `${r.from} is now ${r.to}`).join(', ')}. Your tests follow along.`
-          ),
-        });
-      } else if (conflictNote) {
+        // A notice and not a dialog, since a test may be under way
+        const names = renamed.map((r) => tx(`${r.from} heter nå ${r.to}`, `${r.from} is now ${r.to}`)).join(', ');
+        setTeamNews(
+          tx(
+            `Noen andre har samme skinummer, så ${names}. Testene dine følger med.`,
+            `Someone else has the same ski number, so ${names}. Your tests follow along.`
+          )
+        );
+      }
+      if (conflictNote) {
         setFeedback({
           isOpen: true,
           type: 'info',
@@ -1483,6 +1483,8 @@ const App: React.FC = () => {
     return Array.from(set).sort();
   }, [sessions]);
 
+  // Newcomers are listed in the sheet when they first save something, but must be known here before that
+  const people = me && !athletes.some((a) => a.id === me.athlete.id) ? [...athletes, me.athlete] : athletes;
   const myAthleteId = me?.athlete.id ?? athletes[0]?.id ?? 'unassigned';
   // In a shared sheet people see their own skis first
   const selectedAthleteId =
@@ -2039,7 +2041,7 @@ const App: React.FC = () => {
               skis={skis}
               myAthleteId={myAthleteId}
               myName={me?.athlete.name ?? testers[0]?.name ?? ''}
-              athletes={athletes}
+              athletes={people}
               testers={testers}
               waxInventory={waxInventory}
               sessions={sessions}
@@ -2071,7 +2073,7 @@ const App: React.FC = () => {
               allSkis={skis}
               myAthleteId={myAthleteId}
               sessions={sessions}
-              athletes={athletes}
+              athletes={people}
               selectedAthleteId={selectedAthleteId}
               onSelectSki={(id) => setSelectedSkiId(id)}
               onCompareSkis={(ids) => setCompareSkiIds(ids)}
@@ -2298,7 +2300,7 @@ const App: React.FC = () => {
 
       {showCsvImporter && (
         <CsvImporterModal
-          athletes={athletes}
+          athletes={people}
           myAthleteId={myAthleteId}
           existingSkis={skis}
           onImport={handleBatchImport}
