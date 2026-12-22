@@ -2,6 +2,8 @@
 
 Prepare a test in GodGlid, then run it from the watch: one duel at a time, with the phone in your pocket. The code is in `garmin/`.
 
+It is made for the fenix 5 and newer watches with a colour screen, with or without touch. `garmin/manifest.xml` lists them.
+
 ## Using it
 
 1. Open GodGlid on the watch. It shows a code of six characters.

@@ -200,7 +200,8 @@ class GapDelegate extends WatchUi.BehaviorDelegate {
         _view = view;
     }
 
-    // Dragging up gives more centimetres, like turning a wheel
+    // Dragging up gives more centimetres, like turning a wheel. Watches older than API level 3.3,
+    // such as the fenix 5, never call this; there the buttons change the number.
     function onDrag(event as DragEvent) as Boolean {
         var y = event.getCoordinates()[1];
         if (event.getType() == WatchUi.DRAG_TYPE_START) {
