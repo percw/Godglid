@@ -27,10 +27,14 @@ module Draw {
                 break;
             }
         }
+        dc.drawText(x, y, font, shortened(dc, value, width, font), CENTER);
+    }
+
+    function shortened(dc as Dc, value as String, width as Number, font as FontDefinition) as String {
         while (value.length() > 2 && dc.getTextWidthInPixels(value, font) > width) {
             value = value.substring(0, value.length() - 1) as String;
         }
-        dc.drawText(x, y, font, value, CENTER);
+        return value;
     }
 
     // The number of a pair. Plain numbers get the watch's big digits.
@@ -39,11 +43,35 @@ module Draw {
         if (big && isDigits(name)) {
             fonts = ([Graphics.FONT_NUMBER_MEDIUM, Graphics.FONT_NUMBER_MILD] as Array<FontDefinition>).addAll(fonts) as Array<FontDefinition>;
         }
-        fitted(dc, x, y, name, width, fonts);
+        var split = big && dc.getTextWidthInPixels(name, Graphics.FONT_SMALL) > width ? middleSpace(name) : 0;
+        if (split == 0) {
+            fitted(dc, x, y, name, width, fonts);
+            return;
+        }
+        var line = dc.getFontHeight(Graphics.FONT_TINY) / 2;
+        small(dc, x, y - line, name.substring(0, split) as String, width);
+        small(dc, x, y + line, name.substring(split + 1, name.length()) as String, width);
+    }
+
+    // The space closest to the middle of a long name, or 0 when it is one word
+    function middleSpace(name as String) as Number {
+        var chars = name.toCharArray();
+        var best = 0;
+        for (var i = 1; i < chars.size() - 1; i++) {
+            if (chars[i] == ' ' && (i - chars.size() / 2).abs() < (best - chars.size() / 2).abs()) {
+                best = i;
+            }
+        }
+        return best;
     }
 
     function small(dc as Dc, x as Number, y as Number, value as String, width as Number) as Void {
         fitted(dc, x, y, value, width, [Graphics.FONT_TINY, Graphics.FONT_XTINY] as Array<FontDefinition>);
+    }
+
+    function arrow(dc as Dc, x as Number, y as Number, size as Number, up as Boolean) as Void {
+        var tip = up ? y - size : y + size;
+        dc.fillPolygon([[x - size, y], [x + size, y], [x, tip]] as Array<Graphics.Point2D>);
     }
 
     function isDigits(value as String) as Boolean {

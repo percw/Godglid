@@ -42,7 +42,7 @@ function theLastOfAnOddNumberSkipsARound(logger as Logger) as Boolean {
     Test.assertEqual(test.pairsIn(3).toString(), [3, 4].toString());
     test.record(4, 10);
     Test.assert(test.isDone());
-    Test.assertEqual(test.standings().toString(), [[4, 0], [0, 10], [3, 10], [1, 15], [2, 15]].toString());
+    Test.assertEqual(test.standings().toString(), [[4, 0], [3, 10], [0, 10], [1, 15], [2, 15]].toString());
     return true;
 }
 

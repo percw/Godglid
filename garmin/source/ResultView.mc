@@ -38,8 +38,12 @@ class ResultView extends WatchUi.View {
 
         for (var i = 0; i < ROWS_SHOWN && _first + i < _rows.size(); i++) {
             var row = _rows[_first + i];
-            var line = (_first + i + 1) + ". " + _test.names[row[0]] + "  +" + row[1] + " cm";
-            Draw.small(dc, w / 2, h * (45 + i * 12) / 100, line, w * 80 / 100);
+            // A long name is cut, never the gap
+            var gap = "  +" + row[1] + " cm";
+            var name = (_first + i + 1) + ". " + _test.names[row[0]];
+            var room = w * 84 / 100 - dc.getTextWidthInPixels(gap, Graphics.FONT_TINY);
+            var line = Draw.shortened(dc, name, room, Graphics.FONT_TINY) + gap;
+            dc.drawText(w / 2, h * (45 + i * 12) / 100, Graphics.FONT_TINY, line, CENTER);
         }
 
         if (_session.isSent()) {

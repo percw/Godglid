@@ -86,25 +86,32 @@ class Knockout {
     // [pair, centimetres behind the winner], best first. The gaps are summed along the duels.
     function standings() as Array<Array<Number>> {
         var rows = [[winners[duelCount() - 1], 0] as Array<Number>] as Array<Array<Number>>;
-        for (var duel = duelCount() - 1; duel >= 0; duel--) {
-            var pairs = pairsIn(duel);
-            var winner = winners[duel];
-            var loser = winner == pairs[0] ? pairs[1] : pairs[0];
-            var behind = 0;
-            for (var i = 0; i < rows.size(); i++) {
-                if (rows[i][0] == winner) {
-                    behind = rows[i][1] + gaps[duel];
-                }
+        // From the final and back, but from the top within each round, so equal pairs end up as in the web app
+        var next = duelCount();
+        while (next > 0) {
+            var first = roundOf(next - 1).first;
+            for (var duel = first; duel < next; duel++) {
+                addLoser(rows, duel);
             }
-            var place = rows.size();
-            while (place > 0 && rows[place - 1][1] > behind) {
-                place--;
-            }
-            var before = rows.slice(0, place) as Array<Array<Number>>;
-            before.add([loser, behind] as Array<Number>);
-            before.addAll(rows.slice(place, null) as Array<Array<Number>>);
-            rows = before;
+            next = first;
         }
         return rows;
+    }
+
+    private function addLoser(rows as Array<Array<Number>>, duel as Number) as Void {
+        var pairs = pairsIn(duel);
+        var winner = winners[duel];
+        var behind = 0;
+        for (var i = 0; i < rows.size(); i++) {
+            if (rows[i][0] == winner) {
+                behind = rows[i][1] + gaps[duel];
+            }
+        }
+        rows.add([winner == pairs[0] ? pairs[1] : pairs[0], behind] as Array<Number>);
+        for (var i = rows.size() - 1; i > 0 && rows[i - 1][1] > behind; i--) {
+            var row = rows[i];
+            rows[i] = rows[i - 1];
+            rows[i - 1] = row;
+        }
     }
 }

@@ -77,6 +77,10 @@ class DuelView extends WatchUi.View {
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
         Draw.pairName(dc, w / 2, top + height * (upper ? 62 : 38) / 100, _test.names[pair], w * 70 / 100, true);
         Draw.small(dc, w / 2, top + height * (upper ? 25 : 75) / 100, _test.notes[pair], w * 55 / 100);
+        // Without a touch screen, the arrow tells which button picks this pair
+        if (!System.getDeviceSettings().isTouchScreen) {
+            Draw.arrow(dc, w * 9 / 100, top + height * (upper ? 80 : 20) / 100, w * 4 / 100, upper);
+        }
     }
 }
 
@@ -174,11 +178,9 @@ class GapView extends WatchUi.View {
         dc.drawText(w * 88 / 100, h * 50 / 100, Graphics.FONT_XTINY, "cm", CENTER);
 
         // Arrows by the UP and DOWN buttons, which also show that the number scrolls
-        var x = w * 11 / 100;
-        var a = w * 4 / 100;
-        dc.fillPolygon([[x - a, h * 45 / 100], [x + a, h * 45 / 100], [x, h * 45 / 100 - a]] as Array<Graphics.Point2D>);
+        Draw.arrow(dc, w * 11 / 100, h * 45 / 100, w * 4 / 100, true);
         if (_gap > 0) {
-            dc.fillPolygon([[x - a, h * 55 / 100], [x + a, h * 55 / 100], [x, h * 55 / 100 + a]] as Array<Graphics.Point2D>);
+            Draw.arrow(dc, w * 11 / 100, h * 55 / 100, w * 4 / 100, false);
         }
 
         var last = _test.winners.size() + 1 == _test.duelCount();
@@ -209,7 +211,7 @@ class GapDelegate extends WatchUi.BehaviorDelegate {
             _dragged = true;
             return true;
         }
-        var step = System.getDeviceSettings().screenHeight / 16;
+        var step = System.getDeviceSettings().screenHeight / 24;
         var steps = (_dragY - y) / step;
         if (steps != 0) {
             _view.change(steps);

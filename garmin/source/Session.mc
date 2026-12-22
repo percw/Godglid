@@ -121,7 +121,7 @@ class Session {
                 "notes" => current.notes,
                 "winners" => current.winners,
                 "gaps" => current.gaps
-            } as Dictionary<Application.PropertyKeyType, Application.PropertyValueType>);
+            } as Dictionary<Storage.KeyType, Storage.ValueType>);
         }
     }
 
