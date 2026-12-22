@@ -14,6 +14,7 @@ GodGlid is a free and open tool for testing cross-country skis. You log glide, k
 - **Test glide, kick, wax and structure.** You can also test blind, as a knockout, or alone. A zero test takes away the difference the skis had before anything went on.
 - **See your ski map.** It shows the best pair and structure for each temperature, and where you lack tests.
 - **Log without signal.** Tests are stored on the phone and sent to the sheet when you are back online.
+- **Make a race plan.** Pick a place, day and start time, and the app suggests skis, structure and wax from your tests.
 - **Share with your team.** Share the Google Sheet and send the invite link from the app.
 
 ## The data is yours

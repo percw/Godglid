@@ -1,5 +1,6 @@
 import type { TestResult, TestSession } from '../../types';
 import type { KnockoutState } from './knockout';
+import type { ScannedTable } from './scannedTables';
 import type { SoloTest } from './soloTest';
 
 const DRAFT_KEY = 'godglid_test_draft_v1';
@@ -22,6 +23,8 @@ export interface TestDraft {
   results: TestResult[];
   knockout: KnockoutState;
   solo?: SoloTest;
+  /** Tables from a photo that are not saved yet. */
+  scanned?: ScannedTable[];
 }
 
 export function loadTestDraft(): TestDraft | null {
