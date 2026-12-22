@@ -1,0 +1,22 @@
+<strings>
+    <string id="AppName">GodGlid</string>
+    <string id="PairTitle">Connect to GodGlid</string>
+    <string id="PairHint">Type the code\nin GodGlid on\nyour phone</string>
+    <string id="WaitTitle">Ready</string>
+    <string id="WaitHint">Send a test\nfrom GodGlid</string>
+    <string id="NoPhone">Waiting for the phone</string>
+    <string id="NoServer">No answer from GodGlid</string>
+    <string id="Final">Final</string>
+    <string id="Semifinal">Semifinal</string>
+    <string id="Quarterfinal">Quarterfinal</string>
+    <string id="Round">Round</string>
+    <string id="WonBy">won by</string>
+    <string id="Next">Next</string>
+    <string id="Finish">Finish</string>
+    <string id="Winner">Winner</string>
+    <string id="Sent">Sent to GodGlid</string>
+    <string id="Sending">Sending</string>
+    <string id="MenuUndo">Undo last duel</string>
+    <string id="MenuFetch">Get a new test</string>
+    <string id="MenuPair">Connect a phone</string>
+</strings>

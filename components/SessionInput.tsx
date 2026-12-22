@@ -32,6 +32,7 @@ import { Card } from './Card';
 import { BlindTestRunner } from './BlindTestRunner';
 import { SoloTestPanel } from './SoloTestPanel';
 import { AiBridgeModal } from './AiBridgeModal';
+import { WatchPanel } from './WatchPanel';
 import { describeSki } from '../src/lib/describeSki';
 
 interface SessionInputProps {
@@ -1170,6 +1171,17 @@ export const SessionInput: React.FC<SessionInputProps> = ({
                 </div>
               ))}
             </div>
+
+            <WatchPanel
+              skis={skis}
+              knockout={bracketState}
+              onDuels={({ slots, winners, gaps }) => {
+                setBracketSlots(slots);
+                setBracketWinners(winners);
+                setBracketGaps(gaps);
+              }}
+              onUseResult={applyBracketToResults}
+            />
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               {bracketRounds.map((round, roundIdx) => (
