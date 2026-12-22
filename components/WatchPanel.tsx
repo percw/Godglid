@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Check, Loader2, Watch } from 'lucide-react';
+import type { Ski } from '../types';
 import { useI18n } from '../src/lib/i18n';
 import { knockoutResults, type KnockoutState } from '../src/lib/knockout';
 import {
@@ -19,6 +20,7 @@ import {
 const service = () => import('../src/lib/watchService');
 
 interface WatchPanelProps {
+  skis: Ski[];
   /** Pairs or products in the order they meet. Empty when nothing is typed on this device. */
   entrants: string[];
   mode: 'glide' | 'product';
@@ -35,7 +37,7 @@ const primaryClass =
 const secondaryClass =
   'min-h-11 px-4 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] font-semibold inline-flex items-center gap-2 cursor-pointer disabled:opacity-40 disabled:cursor-default';
 
-export const WatchPanel: React.FC<WatchPanelProps> = ({ entrants, mode, describe, onDuels, onShowResult }) => {
+export const WatchPanel: React.FC<WatchPanelProps> = ({ skis, entrants, mode, describe, onDuels, onShowResult }) => {
   const { tx } = useI18n();
   const [link, setLinkState] = useState<WatchLink | null>(loadWatchLink);
   const [channel, setChannel] = useState<WatchChannel | null>(null);
@@ -114,7 +116,7 @@ export const WatchPanel: React.FC<WatchPanelProps> = ({ entrants, mode, describe
       await (await service()).sendTestToWatch(link.channel, {
         testId,
         names: entrants,
-        notes: entrants.map((id) => watchNote(id, describe(id))),
+        notes: entrants.map((id) => watchNote(mode === 'glide' ? skis.find((s) => s.id === id) : undefined)),
       });
       setLink({ channel: link.channel, testId, mode });
       onDuels({ slots: entrants, winners: {}, gaps: {} }, mode);
@@ -166,7 +168,7 @@ export const WatchPanel: React.FC<WatchPanelProps> = ({ entrants, mode, describe
                 spellCheck={false}
                 maxLength={8}
                 placeholder="ABC 234"
-                className="h-14 w-44 text-center text-2xl font-mono font-bold uppercase rounded-xl bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B]"
+                className="scroll-mb-48 h-14 w-44 text-center text-2xl font-mono font-bold uppercase rounded-xl bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B]"
               />
               {busy && <Loader2 size={20} className="animate-spin" />}
             </span>

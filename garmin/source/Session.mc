@@ -47,7 +47,7 @@ class Session {
             Storage.setValue("channel", channel);
         }
         _channel = channel;
-        _channelMade = Storage.getValue("channelMade") == true;
+        _channelMade = Storage.getValue("channelMade") != null;
         _pairedAt = Storage.getValue("pairedAt") as String?;
         paired = _pairedAt != null;
         _sent = 0;

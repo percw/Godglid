@@ -1,3 +1,4 @@
+import type { Ski } from '../../types';
 import { knockoutRounds, type KnockoutState } from './knockout';
 
 const LINK_KEY = 'godglid_watch_v1';
@@ -57,9 +58,10 @@ export const readyForWatch = (slots: string[]): boolean =>
 /** True for the same pairs in any order. */
 export const sameEntrants = (a: string[], b: string[]): boolean => a.length === b.length && a.every((id) => b.includes(id));
 
-/** A short line under the number on the watch: the nickname, or else brand and grind. */
-export function watchNote(id: string, { title, detail }: { title: string; detail: string }): string {
-  return (title === id || title === `#${id}` ? detail : title).slice(0, 40);
+/** A short line under the number on the watch: the nickname, or else brand and grind. Only about 17 letters fit. */
+export function watchNote(ski: Ski | undefined): string {
+  const known = [ski?.brand, ski?.grind].filter((v) => v && !['Unknown', 'None', 'X'].includes(v));
+  return (ski?.nickname || known.join(' ')).slice(0, 40);
 }
 
 const readDuels = (channel: WatchChannel): number[][] =>

@@ -1665,6 +1665,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
 
       {(canDuel || (watchPending && entrants.length === 0 && (mode === 'glide' || mode === 'product'))) && (
         <WatchPanel
+          skis={skis}
           entrants={duelOrder}
           mode={mode === 'product' ? 'product' : 'glide'}
           describe={describeEntrant}
