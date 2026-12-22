@@ -47,14 +47,17 @@ function rank(
 ): Recommendation | null {
   const tests = sessions
     .map((s) => {
-      const seen = new Set<string>();
-      const entries = s.results.flatMap((r) => {
+      // The same wax on several pairs counts once, with its average
+      const values = new Map<string, number[]>();
+      for (const r of s.results) {
         const key = keyOf(r, s);
         const value = valueOf(r);
-        if (!key || value === undefined || seen.has(key)) return [];
-        seen.add(key);
-        return [{ key, value }];
-      });
+        if (key && value !== undefined) values.set(key, [...(values.get(key) ?? []), value]);
+      }
+      const entries = Array.from(values, ([key, all]) => ({
+        key,
+        value: all.reduce((sum, v) => sum + v, 0) / all.length,
+      }));
       return { weight: temperatureWeight(s, temp), entries, level: 0 };
     })
     .filter((t) => t.entries.length >= 2);
@@ -126,6 +129,20 @@ export function recommendProduct(
   );
 }
 
+const kickLayers = (r: TestResult) =>
+  [r.kick_base, r.kick_middle, r.kick_top].map((l) => l?.trim()).filter((l): l is string => !!l);
+const kickWaxName = (r: TestResult) => kickLayers(r).join(' + ') || undefined;
+
+/** Ranks kick waxes that were compared in the same test. */
+export function recommendKickWax(sessions: TestSession[], temp: number): Recommendation | null {
+  const tests = sessions.filter(isKick);
+  const rec = rank(tests, temp, kickWaxName, (r) => r.kick_score, 1);
+  if (!rec) return null;
+  // On one pair only, good grip may come from the ski and not the wax
+  const pairs = new Set(tests.flatMap((s) => s.results.filter((r) => kickWaxName(r) === rec.best.id).map((r) => r.ski_id)));
+  return pairs.size < 2 ? { ...rec, certainty: 'unsure' } : rec;
+}
+
 export interface KickWaxTip {
   layers: string[];
   kick: number;
@@ -140,7 +157,7 @@ export function bestKickWax(sessions: TestSession[], temp: number): KickWaxTip |
     const t = sessionTemp(s);
     if (t === null || Math.abs(t - temp) > TEMP_SCALE) continue;
     for (const r of s.results) {
-      const layers = [r.kick_base, r.kick_middle, r.kick_top].filter((l): l is string => !!l);
+      const layers = kickLayers(r);
       if (layers.length === 0 || r.kick_score === undefined) continue;
       if (!best || r.kick_score > best.kick || (r.kick_score === best.kick && s.date > best.date)) {
         best = { layers, kick: r.kick_score, temp: t, date: s.date };

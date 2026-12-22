@@ -6,6 +6,7 @@ import {
   bestKickWax,
   recommendGlide,
   recommendKick,
+  recommendKickWax,
   recommendProduct,
   sessionTemp,
   suggestNextTest,
@@ -68,6 +69,10 @@ export const TodayPanel: React.FC<TodayPanelProps> = ({ skis, sessions, onSelect
   const kick = useMemo(
     () => (technique === 'Classic' ? recommendKick(skis, sessions, temp) : null),
     [skis, sessions, technique, temp]
+  );
+  const kickWaxRanking = useMemo(
+    () => (technique === 'Classic' ? recommendKickWax(sessions, temp) : null),
+    [sessions, technique, temp]
   );
   const kickWax = useMemo(
     () => (technique === 'Classic' ? bestKickWax(sessions, temp) : null),
@@ -192,10 +197,11 @@ export const TodayPanel: React.FC<TodayPanelProps> = ({ skis, sessions, onSelect
   );
 
   const extras = [
-    { label: tx('Struktur', 'Structure'), rec: structure },
-    { label: tx('Glider', 'Glide wax'), rec: glider },
-    { label: 'Topping', rec: topping },
-  ].filter((e): e is { label: string; rec: Recommendation } => e.rec !== null);
+    { label: tx('Festesmøring', 'Kick wax'), rec: kickWaxRanking, unit: 'points' as const },
+    { label: tx('Struktur', 'Structure'), rec: structure, unit: 'cm' as const },
+    { label: tx('Glider', 'Glide wax'), rec: glider, unit: 'cm' as const },
+    { label: 'Topping', rec: topping, unit: 'cm' as const },
+  ].flatMap(({ rec, ...rest }) => (rec ? [{ ...rest, rec }] : []));
 
   const shown = glide?.ranking.slice(0, 5) ?? [];
   const spread = shown.length > 1 ? shown[0].advantage - shown[shown.length - 1].advantage || 1 : 1;
@@ -373,20 +379,20 @@ export const TodayPanel: React.FC<TodayPanelProps> = ({ skis, sessions, onSelect
 
       {(extras.length > 0 || kickWax) && (
         <dl className="mt-6 pt-5 border-t border-[#E2E8F0] dark:border-[#1E293B] grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {extras.map(({ label, rec }) => (
+          {extras.map(({ label, rec, unit }) => (
             <div key={label}>
               <dt className="text-sm font-semibold text-[#475569] dark:text-[#94A3B8]">{label}</dt>
               <dd className="mt-1">
                 <span className="block text-lg font-bold">
-                  {isTie(rec, 'cm') ? `${rec.best.id} ${tx('eller', 'or')} ${rec.runnerUp!.id}` : rec.best.id}
+                  {isTie(rec, unit) ? `${rec.best.id} ${tx('eller', 'or')} ${rec.runnerUp!.id}` : rec.best.id}
                 </span>
                 <span className="mt-1 flex flex-wrap items-center gap-2 text-sm">
-                  {certaintyBadge(rec.certainty)} {leadText(rec, (id) => id, 'cm')}
+                  {certaintyBadge(rec.certainty)} {leadText(rec, (id) => id, unit)}
                 </span>
               </dd>
             </div>
           ))}
-          {kickWax && (
+          {kickWax && !kickWaxRanking && (
             <div>
               <dt className="text-sm font-semibold text-[#475569] dark:text-[#94A3B8]">
                 {tx('Festesmøring som har fungert', 'Kick wax that has worked')}

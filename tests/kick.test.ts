@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { computeFleetElo, computeFleetAuthority, computeKickRanking } from '../src/lib/analyticsEngine';
+import { recommendKickWax } from '../src/lib/recommend';
 import type { Ski, TestResult, TestSession } from '../types';
 
 const ski = (id: string): Ski => ({
@@ -58,4 +59,24 @@ test('results without a kick score are left out', () => {
     computeKickRanking(skis, [session('k2', 'Kick', [{ ski_id: 'grippy' }, { ski_id: 'fast', kick_score: 8 }])]),
     []
   );
+});
+
+test('kick waxes are ranked, and one pair is not enough to trust a wax', () => {
+  const wax = (id: string, blueSki: string, redSki: string) =>
+    session(id, 'Kick', [
+      { ski_id: blueSki, kick_score: 9, kick_top: 'Blue' },
+      { ski_id: redSki, kick_score: 5, kick_top: ' Red ' },
+    ]);
+  const swapped = recommendKickWax([wax('a', 'grippy', 'fast'), wax('b', 'fast', 'grippy'), wax('c', 'fast', 'grippy')], -5)!;
+  assert.deepEqual([swapped.best.id, swapped.runnerUp?.id, swapped.certainty], ['Blue', 'Red', 'sure']);
+  const samePairs = recommendKickWax([wax('a', 'grippy', 'fast'), wax('b', 'grippy', 'fast'), wax('c', 'grippy', 'fast')], -5)!;
+  assert.equal(samePairs.certainty, 'unsure');
+});
+
+test('the same kick wax on every pair says nothing about the wax', () => {
+  const same = session('s', 'Kick', [
+    { ski_id: 'grippy', kick_score: 9, kick_top: 'Blue' },
+    { ski_id: 'fast', kick_score: 4, kick_top: 'Blue' },
+  ]);
+  assert.equal(recommendKickWax([same], -5), null);
 });

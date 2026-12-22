@@ -152,7 +152,10 @@ function kickTest(date: string, location: string, snowTemp: number) {
   const session = demoSession(date, location, snowTemp, 'feste', { protocol: 'Kick' });
   session.results = PAIRS.flatMap((p) => {
     if (p.grip === undefined) return [];
-    const kick = Math.min(10, Math.max(1, p.grip + (variation(p.id + date) % 3) - 1));
+    // Two waxes are compared, and the pairs swap wax from test to test
+    const coldWax = (Number(p.id.slice(1)) + Number(date.slice(5, 7))) % 2 === 0;
+    const rightWax = coldWax === snowTemp < -5;
+    const kick = Math.min(10, Math.max(1, p.grip + (variation(p.id + date) % 3) - (rightWax ? 0 : 2)));
     const glide = Math.max(1, 9 - Math.round(glideLag(p, snowTemp, date) / 15));
     return [
       {
@@ -161,7 +164,7 @@ function kickTest(date: string, location: string, snowTemp: number) {
         kick_score: kick,
         glide_score: glide,
         kick_base: 'Grunnvoks',
-        kick_top: snowTemp < -5 ? 'Festevoks kald' : 'Festevoks middels',
+        kick_top: coldWax ? 'Festevoks kald' : 'Festevoks middels',
       },
     ];
   })
