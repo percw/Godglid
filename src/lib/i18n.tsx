@@ -65,6 +65,7 @@ const DICTIONARY: Record<string, { en: string; no: string }> = {
   'logger.glideTab': { en: 'Glide Heat', no: 'Glidtest' },
   'logger.kickTab': { en: 'Classic Kick', no: 'Festetest' },
   'logger.productTab': { en: 'Wax / Product', no: 'Smøring / Produkt' },
+  'logger.soloTab': { en: 'Test alone', no: 'Test alene' },
   'logger.bracketTab': { en: 'Knockout Bracket', no: 'Utslagstest' },
   'logger.ocrTab': { en: 'AI Sheet Scan', no: 'AI-skann ark' },
   'logger.blindSetup': { en: '1. Select Skis & Shuffle Blind Codes', no: '1. Velg ski og trekk blindkoder' },

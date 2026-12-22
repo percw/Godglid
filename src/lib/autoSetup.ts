@@ -1,4 +1,5 @@
 import {
+  SheetsAuthError,
   createGodGlidSpreadsheet,
   inspectSpreadsheet,
   sheetsFetch,
@@ -25,8 +26,12 @@ async function findExistingSheet(
     accessToken
   );
   for (const file of files) {
-    const info = await inspectSpreadsheet(accessToken, file.id);
-    if (info.isInitialized) return { spreadsheetId: info.spreadsheetId, title: info.title };
+    const info = await inspectSpreadsheet(accessToken, file.id).catch((err) => {
+      // One sheet that was removed or closed must not keep the others from opening
+      if (err instanceof SheetsAuthError && err.reason === 'no-access') return null;
+      throw err;
+    });
+    if (info?.isInitialized) return { spreadsheetId: info.spreadsheetId, title: info.title };
   }
   return null;
 }

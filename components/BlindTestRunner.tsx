@@ -18,6 +18,7 @@ import { Ski, TestResult } from '../types';
 import { loadBlindDraft, saveBlindDraft } from '../src/lib/testDraft';
 import { useI18n } from '../src/lib/i18n';
 import { Card } from './Card';
+import { describeSki } from '../src/lib/describeSki';
 
 const BLIND_CODES = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 
@@ -118,7 +119,7 @@ export const BlindTestRunner: React.FC<BlindTestRunnerProps> = ({
           code,
           skiId: id,
           label: ski?.nickname ? `#${ski.id} ${ski.nickname}` : `#${id}`,
-          sublabel: ski ? `${ski.brand} · ${ski.grind || 'Base'} · ${ski.technique}` : 'Ski',
+          sublabel: ski ? `${term(ski.technique)} · ${describeSki(ski, term)}` : tx('Ski', 'Skis'),
           grind: ski?.grind,
           structure: ski?.structure,
         };
@@ -324,10 +325,10 @@ export const BlindTestRunner: React.FC<BlindTestRunnerProps> = ({
                         {chosen && <Check size={13} className="text-[#0066FF] dark:text-[#00D2FF]" />}
                       </div>
                       <div className="text-[11px] font-semibold truncate mt-0.5">
-                        {s.nickname || s.brand}
+                        {s.nickname}
                       </div>
                       <div className="text-[10px] font-mono text-[#64748B] truncate">
-                        {s.grind || tx('ukjent slip', 'unknown grind')} · {term(s.technique)}
+                        {term(s.technique)} · {describeSki(s, term)}
                       </div>
                     </button>
                   );

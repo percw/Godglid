@@ -15,6 +15,7 @@ import {
 import { Athlete, PrepStage, RaceBag, RaceBagItem, Ski } from '../types';
 import { useI18n } from '../src/lib/i18n';
 import { Card } from './Card';
+import { describeSki } from '../src/lib/describeSki';
 
 const PREP_STAGES: PrepStage[] = ['packed', 'cleaned', 'base', 'race_wax', 'brushed', 'ready'];
 
@@ -538,7 +539,7 @@ export const RaceBagPlanner: React.FC<RaceBagPlannerProps> = ({
                           #{s.id} {s.nickname ? `· ${s.nickname}` : ''}
                         </div>
                         <div className="text-[11px] text-[#475569] dark:text-[#94A3B8] truncate">
-                          {s.brand} · {s.grind || tx('ukjent slip', 'unknown grind')} · {term(s.technique)}
+                          {describeSki(s, term)} · {term(s.technique)}
                         </div>
                       </div>
                       <Plus size={15} className="text-[#0066FF] dark:text-[#00D2FF] shrink-0" />

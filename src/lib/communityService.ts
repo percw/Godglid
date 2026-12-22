@@ -155,7 +155,7 @@ export function buildAnonymizedCommunityPayload(
   const safeRegion = sanitizeText(meta.region, 60, 'Norway');
   const safeLocation = sanitizeText(session.location, 120, 'Nordic Venue');
   const safeDate = sanitizeText(session.date, 20, new Date().toISOString().split('T')[0]);
-  const safeSnowType = sanitizeText(session.snow_type, 60, 'Transformed');
+  const safeSnowType = sanitizeText(session.snow_type, 60, 'Unknown');
   const safeGrain = sanitizeText(session.grain_shape, 40) || null;
   const safeTrack = sanitizeText(session.track_state, 40) || null;
 

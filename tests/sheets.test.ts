@@ -238,3 +238,47 @@ test('kick wax layers are stored in the sheet', async () => {
   const { kick_base, kick_middle, kick_top } = loaded.sessions[0].results[0];
   assert.deepEqual({ kick_base, kick_middle, kick_top }, layers);
 });
+
+test('a test saved by someone else while tabs are rewritten is not overwritten', async () => {
+  const base = await seed([session('s1'), session('s2')]);
+  const plainFetch = globalThis.fetch;
+  let teammateSaved = false;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    // The teammate's row lands right after this device has read the sheet
+    if (!teammateSaved && String(input).includes('gridProperties')) {
+      teammateSaved = true;
+      const rows = sheets.tabs.get(SHEET_TABS.SESSIONS)!;
+      const copy = [...rows[1]];
+      copy[0] = 'from-teammate';
+      rows.push(copy);
+    }
+    return plainFetch(input, init);
+  }) as typeof fetch;
+  await pushSessions(base, [session('new-here'), session('s1', { location: 'Edited' })]); // s2 deleted
+  assert.deepEqual(await storedIds(), ['from-teammate', 'new-here', 's1']);
+});
+
+test('the first test in a sheet that never got its header row is kept', async () => {
+  await seed([]);
+  for (const tab of Object.values(SHEET_TABS)) sheets.tabs.set(tab, []);
+  const base = await loadWorkspaceFromSheet('token', 'sheet');
+  await pushSessions(base, [session('first')]);
+  assert.deepEqual(await storedIds(), ['first']);
+});
+
+test('Google 403 answers are told apart', async () => {
+  const answer = (error: object) => {
+    globalThis.fetch = (async () => new Response(JSON.stringify({ error }), { status: 403 })) as typeof fetch;
+    return loadWorkspaceFromSheet('token', 'sheet').then(
+      () => assert.fail('should fail'),
+      (err) => err
+    );
+  };
+  const activationUrl = 'https://console.developers.google.com/apis/api/sheets.googleapis.com/overview?project=1';
+  const disabled = await answer({ details: [{ reason: 'SERVICE_DISABLED', metadata: { activationUrl } }] });
+  assert.equal(disabled.reason, 'api-disabled');
+  assert.equal(disabled.link, activationUrl);
+  assert.equal((await answer({ details: [{ reason: 'ACCESS_TOKEN_SCOPE_INSUFFICIENT' }] })).reason, 'missing-scope');
+  assert.equal((await answer({ message: 'The caller does not have permission' })).reason, 'no-access');
+  assert.equal((await answer({ errors: [{ reason: 'rateLimitExceeded' }] })).reason, undefined);
+});

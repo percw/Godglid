@@ -1,5 +1,6 @@
 import type { TestResult, TestSession } from '../../types';
 import type { KnockoutState } from './knockout';
+import type { SoloTest } from './soloTest';
 
 const DRAFT_KEY = 'godglid_test_draft_v1';
 const MAX_AGE_MS = 24 * 60 * 60 * 1000;
@@ -14,12 +15,13 @@ export interface TestDraft {
   snowTemp: string;
   humidity: string;
   snowType: string;
-  grainShape: NonNullable<TestSession['grain_shape']>;
-  trackState: NonNullable<TestSession['track_state']>;
+  grainShape: TestSession['grain_shape'];
+  trackState: TestSession['track_state'];
   notes: string;
   productCategory: NonNullable<TestSession['product_category']>;
   results: TestResult[];
   knockout: KnockoutState;
+  solo?: SoloTest;
 }
 
 export function loadTestDraft(): TestDraft | null {

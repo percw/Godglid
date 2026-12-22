@@ -4,6 +4,7 @@ import { Ski, TestSession } from '../types';
 import { computeFleetAuthority, computeHeadToHead } from '../src/lib/analyticsEngine';
 import { CamberCurveSvg } from './CamberCurveSvg';
 import { useI18n } from '../src/lib/i18n';
+import { describeSki } from '../src/lib/describeSki';
 
 interface CompareSkisModalProps {
   skiIds: string[];
@@ -102,7 +103,7 @@ export const CompareSkisModal: React.FC<CompareSkisModalProps> = ({
                         {ski.nickname || `#${ski.id}`}
                       </div>
                       <div className="text-xs font-mono text-[#475569] dark:text-[#94A3B8]">
-                        {ski.brand} · {ski.grind || tx('ukjent slip', 'unknown grind')} · {term(ski.construction)}
+                        {describeSki(ski, term)}
                       </div>
                     </div>
                     <div className="text-right font-mono">

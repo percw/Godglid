@@ -141,7 +141,7 @@ export const RaceLab2027: React.FC<RaceLab2027Props> = ({
       })
       .catch((err) => {
         if (!cancelled) {
-          setForecastError(err instanceof Error ? err.message : tx('Får ikke hentet varselet uten nett.', 'Forecast unavailable offline.'));
+          setForecastError(tx('Fikk ikke hentet varselet.', 'Could not load the forecast.'));
         }
       })
       .finally(() => {
@@ -407,7 +407,7 @@ export const RaceLab2027: React.FC<RaceLab2027Props> = ({
               </div>
             ) : forecastError ? (
               <div className="text-xs font-mono text-amber-600 dark:text-amber-400">
-                {forecastError} — {lang === 'no' ? 'Bruk manuelle skyveknapper under.' : 'Use manual sliders below.'}
+                {forecastError} {tx('Still inn føret selv under.', 'Set the conditions yourself below.')}
               </div>
             ) : activeForecastDay ? (
               <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">

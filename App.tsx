@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   LayoutDashboard,
   Target,
@@ -16,6 +16,7 @@ import {
   UploadCloud,
   WifiOff,
   Globe,
+  Menu,
 } from 'lucide-react';
 import { onAuthStateChanged, User } from 'firebase/auth';
 
@@ -46,6 +47,7 @@ import {
   getIsSigningIn,
   getSheetsAccessToken,
   signInWithGoogleWorkspace,
+  requestConsentNextTime,
   signOutWorkspace,
   testFirestoreConnection,
 } from './src/lib/firebase';
@@ -73,6 +75,7 @@ import {
   SHEET_TABS,
   SheetsAuthError,
 } from './src/lib/googleSheetsService';
+import { explainGoogleError, type GoogleProblem } from './src/lib/googleErrors';
 import {
   clearOfflineQueue,
   getTouchedTabs,
@@ -108,26 +111,29 @@ import {
 
 import { Logo } from './components/Logo';
 import { ThemeToggle } from './components/ThemeToggle';
-import { LandingPage } from './components/LandingPage';
-import { Onboarding } from './components/Onboarding';
-import { GoogleSheetsSetup } from './components/GoogleSheetsSetup';
 import { GoogleSignInButton } from './components/GoogleSignInButton';
 import { Dashboard } from './components/Dashboard';
-import { RaceLab2027 } from './components/RaceLab2027';
-import { CommunityHub } from './components/CommunityHub';
-import { PublishCommunityModal } from './components/PublishCommunityModal';
 import { SessionInput } from './components/SessionInput';
-import { RaceBagPlanner } from './components/RaceBagPlanner';
 import { FleetView } from './components/FleetView';
 import { HistoryView } from './components/HistoryView';
-import { TeamSettings } from './components/TeamSettings';
-import { SkiProfile } from './components/SkiProfile';
-import { CompareSkisModal } from './components/CompareSkisModal';
 import { TestDetailView } from './components/TestDetailView';
 import { FilterBar } from './components/FilterBar';
 import { FeedbackModal } from './components/FeedbackModal';
-import { QrScannerModal, QrStickerModal } from './components/QrToolsModal';
-import { CsvImporterModal } from './components/CsvImporterModal';
+
+// Loaded when first opened, so the app itself starts quickly on a slow connection
+const LandingPage = lazy(() => import('./components/LandingPage').then((m) => ({ default: m.LandingPage })));
+const RaceLab2027 = lazy(() => import('./components/RaceLab2027').then((m) => ({ default: m.RaceLab2027 })));
+const CommunityHub = lazy(() => import('./components/CommunityHub').then((m) => ({ default: m.CommunityHub })));
+const PublishCommunityModal = lazy(() => import('./components/PublishCommunityModal').then((m) => ({ default: m.PublishCommunityModal })));
+const RaceBagPlanner = lazy(() => import('./components/RaceBagPlanner').then((m) => ({ default: m.RaceBagPlanner })));
+const TeamSettings = lazy(() => import('./components/TeamSettings').then((m) => ({ default: m.TeamSettings })));
+const SkiProfile = lazy(() => import('./components/SkiProfile').then((m) => ({ default: m.SkiProfile })));
+const CompareSkisModal = lazy(() => import('./components/CompareSkisModal').then((m) => ({ default: m.CompareSkisModal })));
+const CsvImporterModal = lazy(() => import('./components/CsvImporterModal').then((m) => ({ default: m.CsvImporterModal })));
+const GoogleSheetsSetup = lazy(() => import('./components/GoogleSheetsSetup').then((m) => ({ default: m.GoogleSheetsSetup })));
+const Onboarding = lazy(() => import('./components/Onboarding').then((m) => ({ default: m.Onboarding })));
+const QrScannerModal = lazy(() => import('./components/QrToolsModal').then((m) => ({ default: m.QrScannerModal })));
+const QrStickerModal = lazy(() => import('./components/QrToolsModal').then((m) => ({ default: m.QrStickerModal })));
 
 type ActiveTab =
   | 'dashboard'
@@ -138,6 +144,9 @@ type ActiveTab =
   | 'fleet'
   | 'history'
   | 'settings';
+
+/** Always visible at the bottom on a phone. */
+const MAIN_TABS: ActiveTab[] = ['dashboard', 'fleet', 'input', 'history'];
 type BackendPreference = 'sheets' | 'firebase';
 
 const SHEET_ID_KEY = 'godglid_sheet_id_v1';
@@ -177,7 +186,7 @@ const App: React.FC = () => {
   const [user, setUser] = useState<User | null>(null);
   const [sheetsToken, setSheetsToken] = useState<string | null>(null);
   const [authLoading, setAuthLoading] = useState(false);
-  const [authError, setAuthError] = useState<string | null>(null);
+  const [authError, setAuthError] = useState<GoogleProblem | null>(null);
   const [isDemoMode, setIsDemoMode] = useState(false);
   // True when the account-free mode holds the user's own data instead of the sample data
   const [isOwnLocalData, setIsOwnLocalData] = useState(false);
@@ -208,11 +217,13 @@ const App: React.FC = () => {
   });
   const [sheetLoaded, setSheetLoaded] = useState(false);
   const [sheetLoading, setSheetLoading] = useState(false);
+  // Set when the sheet could not be opened and there is no copy on this device to show instead
+  const [sheetLoadError, setSheetLoadError] = useState<GoogleProblem | null>(null);
   const [sheetSyncing, setSheetSyncing] = useState(false);
   const syncingRef = useRef(false);
   const syncFailuresRef = useRef(0);
   const [autoSetup, setAutoSetup] = useState<'idle' | 'running' | 'failed'>('idle');
-  const [autoSetupError, setAutoSetupError] = useState<string | null>(null);
+  const [autoSetupError, setAutoSetupError] = useState<GoogleProblem | null>(null);
   const [addLocalToSheet, setAddLocalToSheet] = useState(false);
   const [invitedSheetId, setInvitedSheetId] = useState<string | null>(readInvitedSheetId);
   const [sheetLastSynced, setSheetLastSynced] = useState<string | null>(null);
@@ -253,6 +264,7 @@ const App: React.FC = () => {
   const [selectedSkiId, setSelectedSkiId] = useState<string | null>(null);
   const [compareSkiIds, setCompareSkiIds] = useState<string[] | null>(null);
   const [viewSessionId, setViewSessionId] = useState<string | null>(null);
+  const [showMoreNav, setShowMoreNav] = useState(false);
   // Pairs the front page suggested for the next test
   const [testPreset, setTestPreset] = useState<string[] | undefined>();
   useEffect(() => {
@@ -290,6 +302,31 @@ const App: React.FC = () => {
     confirmLabel?: string;
     onConfirm?: () => void;
   }>({ isOpen: false, type: 'info', title: '', message: '' });
+
+  /** Explains a Google error in a dialog, with the button that helps. */
+  const showGoogleProblem = (title: string, err: unknown, before = '') => {
+    const problem = explainGoogleError(err, lang);
+    if (err instanceof SheetsAuthError && err.reason === 'missing-scope') requestConsentNextTime();
+    const { link } = problem;
+    const action =
+      problem.fix === 'choose'
+        ? { confirmLabel: tx('Velg ark', 'Choose sheet'), onConfirm: () => setShowSheetSwitcher(true) }
+        : problem.fix === 'reconnect'
+        ? { confirmLabel: tx('Logg inn på nytt', 'Sign in again'), onConfirm: () => void handleGoogleSignIn() }
+        : link
+        ? {
+            confirmLabel: tx('Åpne innstillingen', 'Open the setting'),
+            onConfirm: () => void window.open(link, '_blank', 'noopener'),
+          }
+        : {};
+    setFeedback({
+      isOpen: true,
+      type: 'warning',
+      title,
+      message: `${before} ${problem.message}`.trim(),
+      ...action,
+    });
+  };
 
   const [communityWanted, setCommunityWanted] = useState(false);
   useEffect(() => {
@@ -412,6 +449,7 @@ const App: React.FC = () => {
         return false;
       }
       setSheetLoading(true);
+      setSheetLoadError(null);
       setSheetsAuthExpired(false);
       try {
         const data = await loadWorkspaceFromSheet(token, spreadsheetId);
@@ -467,17 +505,10 @@ const App: React.FC = () => {
           setSheetsAuthExpired(true);
         } else if (cachedSnap) {
           if (err instanceof SheetsAuthError) {
-            setFeedback({
-              isOpen: true,
-              type: 'warning',
-              title: lang === 'no' ? 'Velg Google-arket på nytt' : 'Choose your Google Sheet again',
-              message:
-                lang === 'no'
-                  ? 'GodGlid har ikke tilgang til arket. Du ser kopien som er lagret på denne enheten.'
-                  : 'GodGlid does not have access to the sheet. You are seeing the copy stored on this device.',
-              confirmLabel: lang === 'no' ? 'Velg ark' : 'Choose sheet',
-              onConfirm: () => setShowSheetSwitcher(true),
-            });
+            showGoogleProblem(
+              tx('Du ser kopien på denne enheten', 'You are seeing the copy on this device'),
+              err
+            );
           }
           setTeamProfile(cachedSnap.teamProfile);
           setAthletes(cachedSnap.athletes);
@@ -486,12 +517,8 @@ const App: React.FC = () => {
           setSessions(cachedSnap.sessions);
           setSheetLoaded(true);
         } else {
-          setFeedback({
-            isOpen: true,
-            type: 'error',
-            title: tx('Fikk ikke synkronisert med Google Sheets', 'Google Sheets Sync Error'),
-            message: err?.message || tx('Fikk ikke hentet data fra Google-arket ditt.', 'Could not load data from your Google Sheet.'),
-          });
+          if (err instanceof SheetsAuthError && err.reason === 'missing-scope') requestConsentNextTime();
+          setSheetLoadError(explainGoogleError(err, lang));
         }
         return false;
       } finally {
@@ -537,7 +564,10 @@ const App: React.FC = () => {
             const profile = await loadOrCreateUserProfile(firebaseUser);
             setActiveTeamId(profile.teamId);
           } catch (err: any) {
-            setAuthError(err?.message || tx('Fikk ikke hentet laget.', 'Could not load the team.'));
+            setAuthError({
+              fix: 'retry',
+              message: tx('Fikk ikke hentet laget. Prøv igjen.', 'Could not load the team. Try again.'),
+            });
           } finally {
             setProfileLoading(false);
           }
@@ -560,6 +590,7 @@ const App: React.FC = () => {
       connectedSheetId &&
       !sheetLoaded &&
       !sheetLoading &&
+      !sheetLoadError &&
       !showSheetSwitcher &&
       (sheetsToken || loadOfflineSnapshot(connectedSheetId))
     ) {
@@ -574,6 +605,7 @@ const App: React.FC = () => {
     offlineQueue.length,
     sheetLoaded,
     sheetLoading,
+    sheetLoadError,
     showSheetSwitcher,
     fetchFromGoogleSheet,
   ]);
@@ -647,6 +679,16 @@ const App: React.FC = () => {
     setActiveTab(workspace.sessions.length > 0 ? 'dashboard' : 'input');
   };
 
+  // Someone who logs tests without an account goes straight to them, not to the start page
+  const openedLocalData = useRef(false);
+  useEffect(() => {
+    if (!authReady || openedLocalData.current) return;
+    openedLocalData.current = true;
+    if (!user && !invitedSheetId && localWorkspace && localWorkspace.sessions.length + localWorkspace.skis.length > 0) {
+      enterOwnLocalWorkspace();
+    }
+  }, [authReady]);
+
   const handleGoogleSignIn = async (): Promise<string | null> => {
     setAuthLoading(true);
     setAuthError(null);
@@ -655,14 +697,18 @@ const App: React.FC = () => {
       if (accessToken) {
         setSheetsToken(accessToken);
         setSheetsAuthExpired(false);
+        setSheetLoadError(null);
+        setAutoSetupError(null);
+        setAutoSetup((state) => (state === 'failed' ? 'idle' : state));
+        syncFailuresRef.current = 0;
         return accessToken;
       }
       return null;
     } catch (err: any) {
-      if (err?.code !== 'auth/popup-closed-by-user') {
-        setAuthError(
-          err?.message || tx('Google-innloggingen ble avbrutt eller blokkert. Tillat sprettoppvinduer og prøv igjen.', 'Google sign-in was cancelled or blocked. Allow pop-ups and try again.')
-        );
+      // Closing the window, or opening it twice, is a choice and not an error
+      if (err?.code !== 'auth/popup-closed-by-user' && err?.code !== 'auth/cancelled-popup-request') {
+        setAuthError(explainGoogleError(err, lang));
+        if (sheetLoaded || isDemoMode) showGoogleProblem(tx('Ikke koblet til Google', 'Not connected to Google'), err);
       }
       return null;
     } finally {
@@ -840,16 +886,11 @@ const App: React.FC = () => {
         setSheetsAuthExpired(true);
         syncFailuresRef.current = 0;
       } else if (manual || (err instanceof SheetsAuthError && syncFailuresRef.current === 1)) {
-        setFeedback({
-          isOpen: true,
-          type: 'error',
-          title: lang === 'no' ? 'Kunne ikke synkronisere' : 'Could not sync',
-          message: `${
-            lang === 'no'
-              ? 'Endringene er lagret på denne enheten.'
-              : 'Your changes are saved on this device.'
-          } ${err?.message || ''}`.trim(),
-        });
+        showGoogleProblem(
+          tx('Kunne ikke synkronisere', 'Could not sync'),
+          err,
+          tx('Endringene er lagret på denne enheten.', 'Your changes are saved on this device.')
+        );
       }
     } finally {
       syncingRef.current = false;
@@ -953,7 +994,13 @@ const App: React.FC = () => {
           setAutoSetup('idle');
           return;
         }
-        setAutoSetupError(err?.message || null);
+        if (err instanceof SheetsAuthError && err.reason === 'missing-scope') {
+          // This access cannot be used, so the setup page asks for it again
+          requestConsentNextTime();
+          clearSheetsAccessToken();
+          setSheetsToken(null);
+        }
+        setAutoSetupError(explainGoogleError(err, lang));
         setAutoSetup('failed');
       });
   }, [user, sheetsToken, backendPref, connectedSheetId, invitedSheetId, showSheetSwitcher, autoSetup]);
@@ -1398,6 +1445,7 @@ const App: React.FC = () => {
         }}
         authLoading={authLoading}
         authError={authError}
+        isInvited={Boolean(invitedSheetId)}
       />
     );
   }
@@ -1441,13 +1489,16 @@ const App: React.FC = () => {
         savedSpreadsheetTitle={connectedSheetTitle}
         localWorkspace={localWorkspace}
         invitedSheetId={invitedSheetId}
-        setupError={autoSetupError}
+        setupError={autoSetupError || sheetLoadError}
+        signInError={authError}
         onRetryAutoSetup={
           autoSetup === 'failed'
             ? () => {
                 setAutoSetupError(null);
                 setAutoSetup('idle');
               }
+            : sheetLoadError
+            ? () => setSheetLoadError(null)
             : undefined
         }
         onLocalWorkspaceMoved={() => {
@@ -1459,6 +1510,7 @@ const App: React.FC = () => {
           switchBackendPreference('sheets');
           setAutoSetup('idle');
           setAutoSetupError(null);
+          setSheetLoadError(null);
           setInvitedSheetId(null);
           clearInviteFromUrl();
           setConnectedSheetId(spreadsheetId);
@@ -1755,16 +1807,22 @@ const App: React.FC = () => {
           <div className="no-print mx-4 sm:mx-6 mt-4 p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="text-xs">
               <strong className="text-[#0E1726] dark:text-[#F1F5F9]">
-                {lang === 'no' ? 'Google Sheets-økt utløpt.' : 'Google Sheets session expired.'}
+                {tx('Ikke koblet til Google-arket akkurat nå.', 'Not connected to the Google Sheet right now.')}
               </strong>{' '}
               <span className="text-[#475569] dark:text-[#94A3B8]">
-                {lang === 'no'
-                  ? `Du kan fortsette å logge offline (${offlineQueue.length} i kø), eller koble til Google for å synkronisere "${connectedSheetTitle}".`
-                  : `You can keep logging offline (${offlineQueue.length} queued), or reconnect Google to sync "${connectedSheetTitle}".`}
+                {offlineQueue.length === 0
+                  ? tx(
+                      'Du ser kopien på denne enheten og kan logge som vanlig.',
+                      'You are seeing the copy on this device and can log as usual.'
+                    )
+                  : tx(
+                      `Du kan logge som vanlig. ${offlineQueue.length === 1 ? 'Én endring' : `${offlineQueue.length} endringer`} venter på å bli sendt til arket.`,
+                      `You can log as usual. ${offlineQueue.length === 1 ? 'One change is' : `${offlineQueue.length} changes are`} waiting to be sent to the sheet.`
+                    )}
               </span>
             </div>
             <GoogleSignInButton
-              label={lang === 'no' ? 'Koble til Google Sheets' : 'Reconnect Google Sheets'}
+              label={tx('Koble til', 'Connect')}
               loading={authLoading}
               onClick={async () => {
                 const tok = await handleGoogleSignIn();
@@ -1779,6 +1837,7 @@ const App: React.FC = () => {
 
         {/* Active View Canvas */}
         <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 pb-24 lg:pb-10">
+          <Suspense fallback={<Loader2 size={24} className="mx-auto mt-20 animate-spin text-[#0066FF] dark:text-[#00D2FF]" />}>
           {activeTab === 'dashboard' && (
             <Dashboard
               skis={visibleSkis}
@@ -1851,6 +1910,7 @@ const App: React.FC = () => {
               athletes={athletes}
               testers={testers}
               waxInventory={waxInventory}
+              sessions={sessions}
               onSaveSession={handleSaveSession}
               onAddSkis={handleAddSkis}
               onOpenQrScan={(cb) => setQrScannerCallback(() => cb)}
@@ -1905,6 +1965,7 @@ const App: React.FC = () => {
 
           {activeTab === 'settings' && (
             <TeamSettings
+              isOwnLocalData={isOwnLocalData}
               backendMode={activeBackendMode}
               sheetsMeta={
                 connectedSheetId
@@ -1940,33 +2001,70 @@ const App: React.FC = () => {
               }}
             />
           )}
+          </Suspense>
         </main>
       </div>
 
-      {/* Compact Mobile Bottom Dock (Scrollable 8-tab bar keeping ≤ 15% viewport height) */}
-      <nav className="no-print lg:hidden fixed bottom-0 left-0 right-0 z-40 h-16 pb-safe bg-white/95 dark:bg-[#111827]/95 backdrop-blur-md border-t border-[#E2E8F0] dark:border-[#1E293B] grid grid-cols-8">
-        {navItems.map((item) => {
-          const Icon = item.icon;
-          const active = activeTab === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setActiveTab(item.id)}
-              className={`flex flex-col items-center justify-center gap-0.5 text-[9px] font-semibold cursor-pointer ${
-                active
-                  ? 'text-[#0066FF] dark:text-[#00D2FF]'
-                  : 'text-[#64748B] dark:text-[#94A3B8]'
-              }`}
-            >
-              <Icon size={17} strokeWidth={active ? 2.4 : 1.9} />
-              <span className="truncate">{item.shortLabel}</span>
-            </button>
-          );
-        })}
+      {/* Phone navigation: four main places, the rest behind "More" */}
+      {showMoreNav && (
+        <div className="no-print lg:hidden fixed inset-0 z-30 bg-black/40" onClick={() => setShowMoreNav(false)}>
+          <div className="absolute bottom-16 inset-x-0 p-3 mb-[env(safe-area-inset-bottom)] bg-white dark:bg-[#111827] rounded-t-2xl grid grid-cols-2 gap-2">
+            {navItems
+              .filter((item) => !MAIN_TABS.includes(item.id))
+              .map((item) => {
+                const Icon = item.icon;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setActiveTab(item.id)}
+                    className={`h-14 px-4 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] flex items-center gap-3 text-sm font-semibold text-left cursor-pointer ${
+                      activeTab === item.id ? 'text-[#0066FF] dark:text-[#00D2FF]' : ''
+                    }`}
+                  >
+                    <Icon size={19} className="shrink-0" /> {item.label}
+                  </button>
+                );
+              })}
+          </div>
+        </div>
+      )}
+      <nav className="no-print lg:hidden fixed bottom-0 left-0 right-0 z-40 pb-safe bg-white dark:bg-[#111827] border-t border-[#E2E8F0] dark:border-[#1E293B]">
+        <div className="h-16 grid grid-cols-5">
+          {[
+            ...MAIN_TABS.map((id) => navItems.find((item) => item.id === id)!),
+            { id: 'more' as const, shortLabel: tx('Mer', 'More'), icon: Menu },
+          ].map((item) => {
+            const Icon = item.icon;
+            const active =
+              item.id === 'more' ? showMoreNav || !MAIN_TABS.includes(activeTab) : !showMoreNav && activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                aria-expanded={item.id === 'more' ? showMoreNav : undefined}
+                onClick={() => {
+                  if (item.id === 'more') {
+                    setShowMoreNav((open) => !open);
+                  } else {
+                    setShowMoreNav(false);
+                    setActiveTab(item.id);
+                  }
+                }}
+                className={`flex flex-col items-center justify-center gap-1 text-xs font-semibold cursor-pointer ${
+                  active ? 'text-[#0066FF] dark:text-[#00D2FF]' : 'text-[#64748B] dark:text-[#94A3B8]'
+                }`}
+              >
+                <Icon size={21} strokeWidth={active ? 2.4 : 1.9} />
+                {item.shortLabel}
+              </button>
+            );
+          })}
+        </div>
       </nav>
 
       {/* Modals */}
+      <Suspense fallback={null}>
       {selectedSkiObj && (
         <SkiProfile
           ski={selectedSkiObj}
@@ -2080,6 +2178,7 @@ const App: React.FC = () => {
         onConfirm={feedback.onConfirm}
         onClose={() => setFeedback((f) => ({ ...f, isOpen: false, onConfirm: undefined }))}
       />
+      </Suspense>
     </div>
   );
 };

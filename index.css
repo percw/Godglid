@@ -39,6 +39,23 @@
   padding-top: env(safe-area-inset-top);
 }
 
+/* Fingers and gloves need more room than a mouse */
+@media (pointer: coarse) {
+  main button:not([aria-label*="Flytt"]):not([aria-label*="Move"]),
+  main select {
+    min-height: 2.5rem;
+  }
+  main button:has(> svg:only-child):not([aria-label*="Flytt"]):not([aria-label*="Move"]) {
+    min-width: 2.5rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  input[type="range"] {
+    height: 1.75rem;
+  }
+}
+
 /* Custom Range Input Precision Styling */
 input[type="range"] {
   accent-color: #0066FF;

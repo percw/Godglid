@@ -20,9 +20,11 @@ import { ThemeToggle } from './ThemeToggle';
 import { GoogleSignInButton } from './GoogleSignInButton';
 import { OpenSourceHub } from './OpenSourceHub';
 import { LanguageToggle, useI18n } from '../src/lib/i18n';
-import heroImage from '../src/assets/images/hero_nordic_stadium_1797877672538.jpg';
-import baseImage from '../src/assets/images/ski_base_grind_1797877673667.jpg';
-import benchImage from '../src/assets/images/wax_truck_bench_1797877674682.jpg';
+import heroImage from '../src/assets/images/hero_nordic_stadium.webp';
+import baseImage from '../src/assets/images/ski_base_grind.webp';
+import type { GoogleProblem } from '../src/lib/googleErrors';
+import { GoogleProblemText } from './GoogleProblemText';
+import benchImage from '../src/assets/images/wax_truck_bench.webp';
 
 interface LandingPageProps {
   theme: 'light' | 'dark';
@@ -32,7 +34,9 @@ interface LandingPageProps {
   hasLocalData: boolean;
   onGoogleSignIn: () => Promise<void>;
   authLoading: boolean;
-  authError: string | null;
+  authError: GoogleProblem | null;
+  /** Opened from a teammate's invite link. */
+  isInvited: boolean;
 }
 
 export const LandingPage: React.FC<LandingPageProps> = ({
@@ -44,6 +48,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   onGoogleSignIn,
   authLoading,
   authError,
+  isInvited,
 }) => {
   const { lang, tx } = useI18n();
   const [heroImgErr, setHeroImgErr] = useState(false);
@@ -197,9 +202,18 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   : 'Log glide, kick and structure on your phone and find the fastest skis for today\'s conditions. Start on this device, then connect your own Google Sheet when you want to share with your team.'}
               </p>
 
+              {isInvited && (
+                <div className="max-w-xl px-4 py-3 rounded-lg bg-[#059669]/25 border border-[#34D399]/50 text-white text-sm">
+                  {tx(
+                    'Du er invitert til et felles Google-ark. Logg inn med Google for å bli med.',
+                    'You are invited to a shared Google Sheet. Sign in with Google to join.'
+                  )}
+                </div>
+              )}
+
               {authError && (
                 <div className="max-w-xl px-4 py-3 rounded-lg bg-red-500/15 border border-red-400/40 text-red-200 text-sm">
-                  {authError}
+                  <GoogleProblemText problem={authError} />
                 </div>
               )}
 
@@ -222,7 +236,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                       ? 'Logg inn med Google'
                       : 'Sign in with Google'
                   }
-                  className="h-12 px-6 text-sm sm:text-base"
+                  className={`h-12 px-6 text-sm sm:text-base ${isInvited ? 'order-first' : ''}`}
                 />
 
                 <button
@@ -236,11 +250,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               </div>
 
               <div className="pt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs sm:text-sm font-mono text-[#94A3B8]">
-                <span>{lang === 'no' ? 'Google-ark = Privat backend' : 'Google Sheet = Private Backend'}</span>
+                <span>{lang === 'no' ? 'Dataene ligger i ditt eget Google-ark' : 'Your data lives in your own Google Sheet'}</span>
                 <span aria-hidden="true">·</span>
-                <span>{lang === 'no' ? 'Gi-for-å-få glidnettverk' : 'Give-to-Get Open Network'}</span>
+                <span>{lang === 'no' ? 'Del en test og se andres' : 'Share a test and see others'}</span>
                 <span aria-hidden="true">·</span>
-                <span>{lang === 'no' ? 'Valgfri AI: Gemini / ChatGPT / Claude' : 'Optional AI: Gemini / ChatGPT / Claude'}</span>
+                <span>{lang === 'no' ? 'Bruk din egen AI om du vil' : 'Use your own AI if you like'}</span>
                 <span aria-hidden="true">·</span>
                 <span>{tx('MIT-lisens', 'MIT License')}</span>
               </div>

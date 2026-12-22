@@ -229,17 +229,44 @@ export function pickDailyForecast(days: VenueForecastResponse['days'], nowLocalI
   });
 }
 
-/** Forecast for the place the user last asked about. The place is kept on this device only. */
-export async function fetchLocalForecast(place?: { latitude: number; longitude: number }): Promise<DayForecast[]> {
+export interface ForecastPlace {
+  latitude: number;
+  longitude: number;
+  /** Missing when it is the user's own position. */
+  name?: string;
+}
+
+/** Forecast for a place, or for the last one used. The place is kept on this device only. */
+export async function fetchPlaceForecast(
+  place?: ForecastPlace
+): Promise<{ place: ForecastPlace; days: DayForecast[] } | null> {
   let target = place;
   try {
-    if (place) localStorage.setItem(PLACE_KEY, JSON.stringify({ latitude: place.latitude, longitude: place.longitude }));
+    if (place) localStorage.setItem(PLACE_KEY, JSON.stringify(place));
     else target = JSON.parse(localStorage.getItem(PLACE_KEY) || 'null') ?? undefined;
   } catch {
     // Storage is blocked; the forecast still works for this visit
   }
-  if (!target) return [];
+  if (!target) return null;
   const { latitude, longitude } = target;
   const { days } = await fetchVenueHourlyForecast(`here_${latitude}_${longitude}`, latitude, longitude);
-  return pickDailyForecast(days, new Date().toLocaleString('sv-SE').replace(' ', 'T').slice(0, 16));
+  return {
+    place: target,
+    days: pickDailyForecast(days, new Date().toLocaleString('sv-SE').replace(' ', 'T').slice(0, 16)),
+  };
+}
+
+/** Finds places by name. Empty when nothing matches. */
+export async function searchPlaces(query: string, lang: 'no' | 'en'): Promise<(ForecastPlace & { region: string })[]> {
+  const resp = await fetch(
+    `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(query)}&count=5&language=${lang}`
+  );
+  if (!resp.ok) throw new Error(`Place search error (${resp.status})`);
+  const { results = [] } = await resp.json();
+  return results.map((r: { name: string; latitude: number; longitude: number; admin1?: string; country?: string }) => ({
+    name: r.name,
+    latitude: Number(r.latitude.toFixed(2)),
+    longitude: Number(r.longitude.toFixed(2)),
+    region: [r.admin1, r.country].filter(Boolean).join(', '),
+  }));
 }

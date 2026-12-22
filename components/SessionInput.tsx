@@ -17,22 +17,28 @@ import {
   EyeOff,
   QrCode,
   Share2,
+  User,
 } from 'lucide-react';
 import { Athlete, Ski, Tester, TestResult, TestSession } from '../types';
 import { useI18n } from '../src/lib/i18n';
+import { productPresets } from '../src/lib/productPresets';
 import { buildSheetOcrPrompt, ParsedAiSheetResult } from '../src/lib/aiBridgeService';
 import { knockoutResults, knockoutRounds } from '../src/lib/knockout';
+import type { SoloResult, SoloTest } from '../src/lib/soloTest';
 import { loadBlindDraft, loadTestDraft, saveTestDraft } from '../src/lib/testDraft';
 import { fetchLocalWeather } from '../src/lib/weatherService';
 import { Card } from './Card';
 import { BlindTestRunner } from './BlindTestRunner';
+import { SoloTestPanel } from './SoloTestPanel';
 import { AiBridgeModal } from './AiBridgeModal';
+import { describeSki } from '../src/lib/describeSki';
 
 interface SessionInputProps {
   skis: Ski[];
   athletes: Athlete[];
   testers: Tester[];
   waxInventory: string[];
+  sessions: TestSession[];
   onSaveSession: (session: TestSession) => Promise<void> | void;
   onAddSkis?: (newSkis: Ski[]) => Promise<void> | void;
   onOpenQrScan?: (onScanned: (skiId: string) => void) => void;
@@ -43,7 +49,7 @@ interface SessionInputProps {
   presetSkiIds?: string[];
 }
 
-type InputMode = 'glide' | 'blind' | 'kick' | 'product' | 'bracket' | 'ocr';
+type InputMode = 'glide' | 'blind' | 'kick' | 'product' | 'solo' | 'bracket' | 'ocr';
 
 interface OcrTable {
   category: string;
@@ -61,6 +67,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
   athletes,
   testers,
   waxInventory,
+  sessions,
   onSaveSession,
   onAddSkis,
   onOpenQrScan,
@@ -70,7 +77,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
 }) => {
   const { lang, t, tx, term } = useI18n();
   const [draft] = useState(loadTestDraft);
-  const draftInProgress = !!draft && (draft.results.length > 0 || draft.knockout.slots.some(Boolean));
+  const draftInProgress = !!draft && (draft.results.length > 0 || draft.knockout.slots.some(Boolean) || !!draft.solo?.skiIds.length);
   const presetSkis = (presetSkiIds || [])
     .map((id) => skis.find((s) => s.id === id))
     .filter((s): s is Ski => !!s);
@@ -82,7 +89,6 @@ export const SessionInput: React.FC<SessionInputProps> = ({
       diff_cm: 0,
       grind: ski.grind,
       structure: ski.structure || 'None',
-      is_race_pair: i === 0,
     }));
   const [showDraftNotice, setShowDraftNotice] = useState(draftInProgress);
   const [mode, setMode] = useState<InputMode>(() =>
@@ -103,12 +109,12 @@ export const SessionInput: React.FC<SessionInputProps> = ({
   const [airTemp, setAirTemp] = useState<string>(draft?.airTemp ?? '');
   const [snowTemp, setSnowTemp] = useState<string>(draft?.snowTemp ?? '');
   const [humidity, setHumidity] = useState<string>(draft?.humidity ?? '');
-  const [snowType, setSnowType] = useState(draft?.snowType ?? 'Transformed');
-  const [grainShape, setGrainShape] = useState<NonNullable<TestSession['grain_shape']>>(
-    draft?.grainShape ?? 'Fine'
+  const [snowType, setSnowType] = useState(draft?.snowType ?? 'Unknown');
+  const [grainShape, setGrainShape] = useState<TestSession['grain_shape']>(
+    draft?.grainShape ?? null
   );
-  const [trackState, setTrackState] = useState<NonNullable<TestSession['track_state']>>(
-    draft?.trackState ?? 'Hard'
+  const [trackState, setTrackState] = useState<TestSession['track_state']>(
+    draft?.trackState ?? null
   );
   const [testerName, setTesterName] = useState(testers[0]?.name || 'Service Tech');
   const [notes, setNotes] = useState(draft?.notes ?? '');
@@ -134,6 +140,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
   const [bracketWinners, setBracketWinners] = useState<Record<string, string>>(draft?.knockout.winners ?? {});
   const [bracketGaps, setBracketGaps] = useState<Record<string, number>>(draft?.knockout.gaps ?? {});
   const bracketSize = bracketSlots.length;
+  const [solo, setSolo] = useState<SoloTest>(draft?.solo ?? { skiIds: [], lengths: [] });
 
   const draftValues = {
     mode,
@@ -149,6 +156,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
     productCategory,
     results,
     knockout: { slots: bracketSlots, winners: bracketWinners, gaps: bracketGaps },
+    solo,
   };
   const draftJson = JSON.stringify(draftValues);
   useEffect(() => saveTestDraft(JSON.parse(draftJson)), [draftJson]);
@@ -160,6 +168,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
     setBracketSlots(emptyKnockout.slots);
     setBracketWinners({});
     setBracketGaps({});
+    setSolo({ skiIds: [], lengths: [] });
     setShowDraftNotice(false);
   };
 
@@ -227,7 +236,6 @@ export const SessionInput: React.FC<SessionInputProps> = ({
           mode === 'kick' || prev.length === 0 ? 0 : prev[prev.length - 1]?.diff_cm || 0,
         grind: ski.grind,
         structure: ski.structure || 'None',
-        is_race_pair: prev.length === 0,
       },
     ]);
   };
@@ -239,13 +247,20 @@ export const SessionInput: React.FC<SessionInputProps> = ({
     !skis.some((s) => s.id.toLowerCase() === typedSkiId.toLowerCase()) &&
     !results.some((r) => r.ski_id?.toLowerCase() === typedSkiId.toLowerCase());
 
+  // Pairs the ski park does not know yet; a mixed-up technique would hide them from the right ranking
+  const hasNewPairs = results.some((r) => r.ski_id && !skis.some((s) => s.id === r.ski_id));
+  const knownTechnique = skis.find((s) => results.some((r) => r.ski_id === s.id))?.technique;
+  const [chosenTechnique, setChosenTechnique] = useState<Ski['technique'] | null>(null);
+  const newPairTechnique: Ski['technique'] =
+    mode === 'kick' ? 'Classic' : chosenTechnique ?? knownTechnique ?? 'Skate';
+
   const addNewSkiToHeat = (id: string) => {
     addSkiToHeat({
       id,
       owner_id: athletes[0]?.id || 'unassigned',
       brand: 'Unknown',
       model: '',
-      technique: mode === 'kick' ? 'Classic' : 'Skate',
+      technique: newPairTechnique,
       construction: 'Universal',
       grind: '',
       structure: '',
@@ -266,7 +281,6 @@ export const SessionInput: React.FC<SessionInputProps> = ({
         product_name: trimmed,
         rank: prev.length + 1,
         diff_cm: prev.length === 0 ? 0 : prev[prev.length - 1]?.diff_cm || 0,
-        is_race_pair: prev.length === 0,
       },
     ]);
     setNewProductInput('');
@@ -345,6 +359,43 @@ export const SessionInput: React.FC<SessionInputProps> = ({
         };
       })
     );
+    setMode('glide');
+    setStatusMessage({
+      type: 'success',
+      text: tx('Resultatet er regnet ut. Se over og lagre.', 'The result is calculated. Check it and save.'),
+    });
+  };
+
+  const applySoloResult = ({ standings }: SoloResult, runsPerPair: number) => {
+    setResults(
+      standings.map(({ ski_id, rank, diff_cm }) => {
+        const ski = skis.find((s) => s.id === ski_id);
+        return {
+          id: `solo_${Date.now()}_${ski_id}`,
+          ski_id,
+          rank,
+          diff_cm,
+          grind: ski?.grind,
+          structure: ski?.structure || 'None',
+          is_race_pair: rank === 1,
+        };
+      })
+    );
+    const averages = standings
+      .map((s) => `#${s.ski_id} ${s.averageM.toFixed(2).replace('.', lang === 'no' ? ',' : '.')} m`)
+      .join(', ');
+    setNotes((prev) =>
+      [
+        tx(
+          `Testet alene, ${runsPerPair} drag per par. Snitt: ${averages}`,
+          `Tested alone, ${runsPerPair} runs per pair. Averages: ${averages}`
+        ),
+        prev,
+      ]
+        .filter(Boolean)
+        .join('\n')
+    );
+    setSolo({ skiIds: [], lengths: [] });
     setMode('glide');
     setStatusMessage({
       type: 'success',
@@ -489,7 +540,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
               owner_id: athletes[0]?.id || 'unassigned',
               brand: 'Unknown',
               model: '',
-              technique: mode === 'kick' ? 'Classic' : 'Skate',
+              technique: newPairTechnique,
               construction: 'Universal',
               grind: r.grind || '',
               structure: 'None',
@@ -526,7 +577,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
       setLastSavedSessionId(session.id);
       clearTest();
       // Saving can leave this page before the state above is stored
-      saveTestDraft({ ...draftValues, results: [], notes: '', knockout: emptyKnockout });
+      saveTestDraft({ ...draftValues, results: [], notes: '', knockout: emptyKnockout, solo: undefined });
     } catch (err: any) {
       setStatusMessage({ type: 'error', text: err?.message || tx('Testen ble ikke lagret. Prøv igjen.', 'The test was not saved. Try again.') });
     } finally {
@@ -583,6 +634,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
     { id: 'blind', label: t('logger.blindTab'), icon: EyeOff },
     { id: 'kick', label: t('logger.kickTab'), icon: Check },
     { id: 'product', label: t('logger.productTab'), icon: FlaskConical },
+    { id: 'solo', label: t('logger.soloTab'), icon: User },
     { id: 'bracket', label: t('logger.bracketTab'), icon: GitMerge },
     { id: 'ocr', label: t('logger.ocrTab'), icon: Camera },
   ];
@@ -787,10 +839,11 @@ export const SessionInput: React.FC<SessionInputProps> = ({
               {tx('Snøkorn', 'Grain')}
             </label>
             <select
-              value={grainShape}
-              onChange={(e) => setGrainShape(e.target.value as any)}
+              value={grainShape ?? ''}
+              onChange={(e) => setGrainShape((e.target.value || null) as TestSession['grain_shape'])}
               className="w-full h-10 px-2 rounded-lg bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B]"
             >
+              <option value="">{tx('Ikke valgt', 'Not set')}</option>
               <option value="New">{tx('Nysnø', 'New')}</option>
               <option value="Fine">{tx('Finkornet', 'Fine')}</option>
               <option value="Coarse">{tx('Grovkornet', 'Coarse')}</option>
@@ -802,10 +855,11 @@ export const SessionInput: React.FC<SessionInputProps> = ({
               {tx('Spor', 'Track State')}
             </label>
             <select
-              value={trackState}
-              onChange={(e) => setTrackState(e.target.value as any)}
+              value={trackState ?? ''}
+              onChange={(e) => setTrackState((e.target.value || null) as TestSession['track_state'])}
               className="w-full h-10 px-2.5 rounded-lg bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B]"
             >
+              <option value="">{tx('Ikke valgt', 'Not set')}</option>
               <option value="Hard">{tx('Hardt', 'Hard')}</option>
               <option value="Glazed">{tx('Blankt', 'Glazed')}</option>
               <option value="Soft">{tx('Løst', 'Soft')}</option>
@@ -822,6 +876,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
               onChange={(e) => setSnowType(e.target.value)}
               className="w-full h-10 px-2.5 rounded-lg bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B]"
             >
+              <option value="Unknown">{tx('Ikke valgt', 'Not set')}</option>
               <option value="Transformed">{tx('Omdannet', 'Transformed')}</option>
               <option value="Old">{tx('Gammel / kunstsnø', 'Old / Artificial')}</option>
               <option value="Fresh">{tx('Fersk natursnø', 'Fresh Natural')}</option>
@@ -980,6 +1035,10 @@ export const SessionInput: React.FC<SessionInputProps> = ({
         </Card>
       )}
 
+      {mode === 'solo' && (
+        <SoloTestPanel skis={skis} test={solo} onChange={setSolo} onUseResult={applySoloResult} />
+      )}
+
       {/* KNOCKOUT BRACKET PANEL */}
       {mode === 'bracket' && (
         <Card
@@ -1024,7 +1083,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
                     <option value="">{tx('Velg par ...', 'Select pair...')}</option>
                     {skis.map((s) => (
                       <option key={s.id} value={s.id}>
-                        #{s.id} ({s.grind || 'Base'})
+                        #{s.id} {s.grind ? `(${s.grind})` : ''}
                       </option>
                     ))}
                   </select>
@@ -1186,7 +1245,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
                   </div>
 
                   <div className="max-h-72 overflow-y-auto space-y-1.5 pt-1">
-                    {waxInventory.map((w) => (
+                    {productPresets(productCategory, waxInventory, sessions, lang).map((w) => (
                       <button
                         key={w}
                         type="button"
@@ -1243,7 +1302,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
                           {ski.nickname ? ski.nickname : `#${ski.id}`}
                         </div>
                         <div className="text-[11px] font-mono text-[#475569] dark:text-[#94A3B8] truncate">
-                          {ski.grind || tx('ukjent slip', 'unknown grind')} · {term(ski.construction)}
+                          {describeSki(ski, term)}
                         </div>
                       </button>
                     ))}
@@ -1269,6 +1328,26 @@ export const SessionInput: React.FC<SessionInputProps> = ({
                   : tx('Still avstanden bak vinneren, eller flytt med pilene', 'Set the gap behind the winner, or move with the arrows')
               }
             >
+              {mode === 'glide' && hasNewPairs && (
+                <div className="mb-3 flex flex-wrap items-center gap-2">
+                  <span className="text-sm font-semibold">{tx('De nye parene er', 'The new pairs are')}</span>
+                  {(['Skate', 'Classic'] as const).map((technique) => (
+                    <button
+                      key={technique}
+                      type="button"
+                      aria-pressed={newPairTechnique === technique}
+                      onClick={() => setChosenTechnique(technique)}
+                      className={`h-10 px-3 rounded-lg border text-sm font-semibold cursor-pointer ${
+                        newPairTechnique === technique
+                          ? 'bg-[#0E1726] dark:bg-[#F1F5F9] text-white dark:text-[#0E1726] border-transparent'
+                          : 'border-[#E2E8F0] dark:border-[#1E293B]'
+                      }`}
+                    >
+                      {technique === 'Skate' ? tx('Skøyteski', 'Skate skis') : tx('Klassiske ski', 'Classic skis')}
+                    </button>
+                  ))}
+                </div>
+              )}
               {results.length === 0 ? (
                 <div className="py-12 text-center text-sm text-[#475569] dark:text-[#94A3B8]">
                   {tx('Legg til ski eller produkter for å starte testen.', 'Add skis or products to start the test.')}
@@ -1317,7 +1396,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
                           <div className="text-[11px] font-mono text-[#475569] dark:text-[#94A3B8]">
                             {mode === 'product'
                               ? `${tx('Nr.', 'Bib')} ${r.bib || idx + 1}`
-                              : r.grind || 'Base'}
+                              : r.grind || ''}
                           </div>
                         </div>
                       </div>
@@ -1494,6 +1573,11 @@ export const SessionInput: React.FC<SessionInputProps> = ({
                     <div />
                   )}
 
+                  {mode === 'kick' && results.some((r) => r.kick_score === undefined) && (
+                    <p className="text-sm text-[#D97706] dark:text-[#F59E0B]">
+                      {tx('Gi alle parene en karakter for feste, ellers teller de ikke.', 'Give every pair a kick score, or it will not count.')}
+                    </p>
+                  )}
                   {mode !== 'kick' && results.length > 1 && results.every((r) => !r.diff_cm) && (
                     <p className="text-sm text-[#D97706] dark:text-[#F59E0B]">
                       {tx('Alle står likt. Sett cm hvis noen var raskere.', 'All are level. Set cm if one was faster.')}

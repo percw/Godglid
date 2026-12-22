@@ -1,5 +1,6 @@
 import type { Ski, TestSession } from '../../types';
 import type { SeasonSummary } from './season';
+import { filledColumns, type MapColumn, type SkiMapRow } from './skiMap';
 
 const WIDTH = 1080;
 const ROW_HEIGHT = 104;
@@ -180,6 +181,66 @@ export async function renderSeasonImage(season: SeasonSummary, skis: Ski[], lang
   }
   line(tx('Testet med GodGlid, gratis for alle', 'Tested with GodGlid, free for everyone'), height - 90, 34, '#94A3B8', 500);
 
+  return toPng(canvas);
+}
+
+/** The ski map as a card to keep on the phone or print for the wax room. */
+export async function renderSkiMapImage(rows: SkiMapRow[], skis: Ski[], lang: 'no' | 'en'): Promise<Blob> {
+  const tx = (no: string, en: string) => (lang === 'no' ? no : en);
+  const columns = filledColumns(rows);
+  const titles: Record<MapColumn, string> = {
+    skate: tx('Skøyting', 'Skate'),
+    classic: tx('Klassisk', 'Classic'),
+    structure: tx('Struktur', 'Structure'),
+  };
+  const height = 360 + rows.length * ROW_HEIGHT + 150;
+  const { canvas, ctx } = await createCanvas(height);
+  // Structure names are longer than pair names
+  const share = (column: MapColumn) => (column === 'structure' ? 1.7 : 1);
+  const unit = (WIDTH - 128 - 210) / columns.reduce((sum, column) => sum + share(column), 0);
+  const columnWidth = (i: number) => unit * share(columns[i]);
+  const columnX = (i: number) => 64 + 210 + columns.slice(0, i).reduce((sum, column) => sum + unit * share(column), 0);
+  const line = (text: string, x: number, y: number, size: number, color: string, weight: number, maxWidth: number) => {
+    ctx.fillStyle = color;
+    ctx.font = font(size, weight);
+    ctx.fillText(fitText(ctx, text, maxWidth), x, y);
+  };
+
+  line('GodGlid', 64, 100, 34, '#00D2FF', 700, WIDTH - 128);
+  line(tx('Skikartet mitt', 'My ski map'), 64, 195, 76, '#FFFFFF', 800, WIDTH - 128);
+  columns.forEach((column, i) => line(titles[column], columnX(i), 310, 34, '#94A3B8', 500, columnWidth(i) - 24));
+
+  rows.forEach((row, i) => {
+    const y = 340 + i * ROW_HEIGHT;
+    ctx.fillStyle = '#161F30';
+    roundRect(ctx, 64, y, WIDTH - 128, ROW_HEIGHT - 16, 20);
+    line(`${row.temp > 0 ? '+' : ''}${String(row.temp).replace('-', '−')} °C`, 92, y + 58, 38, '#FFFFFF', 700, 170);
+    columns.forEach((column, c) => {
+      const cell = row[column];
+      const name = !cell
+        ? '–'
+        : column === 'structure'
+        ? cell.id
+        : skis.find((s) => s.id === cell.id)?.nickname || `#${cell.id}`;
+      const color = !cell ? '#94A3B8' : cell.unsure ? '#FFFFFF' : '#00D2FF';
+      const weight = cell && !cell.unsure ? 800 : 500;
+      const mark = cell?.unsure ? ' ?' : '';
+      let size = 38;
+      do ctx.font = font(size, weight);
+      while (ctx.measureText(name + mark).width > columnWidth(c) - 24 && (size -= 2) > 26);
+      ctx.fillStyle = color;
+      ctx.fillText(fitText(ctx, name, columnWidth(c) - 24 - ctx.measureText(mark).width) + mark, columnX(c), y + 58);
+    });
+  });
+  line(
+    tx('? = trenger flere tester. Laget med GodGlid, gratis for alle', '? = needs more tests. Made with GodGlid, free for everyone'),
+    64,
+    height - 60,
+    30,
+    '#94A3B8',
+    500,
+    WIDTH - 128
+  );
   return toPng(canvas);
 }
 
