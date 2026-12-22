@@ -33,6 +33,8 @@ import { Card } from './Card';
 import { BlindTestRunner } from './BlindTestRunner';
 import { SoloTestPanel } from './SoloTestPanel';
 import { DuelMode } from './DuelMode';
+import { WatchPanel } from './WatchPanel';
+import { loadWatchLink } from '../src/lib/watch';
 import { ScrollRuler } from './ScrollRuler';
 import { AiBridgeModal } from './AiBridgeModal';
 import { describeSki } from '../src/lib/describeSki';
@@ -350,18 +352,21 @@ export const SessionInput: React.FC<SessionInputProps> = ({
   const compact = endsWithDuels && !byHand && results.every((r) => !r.diff_cm);
   const duelsRun = Object.keys(knockout.winners).length;
 
+  // A test may be under way on the watch although nothing is typed here, such as the day after
+  const [watchPending] = useState(() => !!loadWatchLink()?.testId);
+
+  // The list is sorted by result afterwards, so the order of the duels is kept while the entrants are the same
+  const staying = knockout.slots.filter((id) => entrants.includes(id));
+  const duelOrder = [...staying, ...entrants.filter((id) => !staying.includes(id))];
+
   const startDuels = () => {
-    // The list is sorted by result afterwards, so the order of the duels is kept while the entrants are the same
-    const sameEntrants = knockout.slots.length === entrants.length && entrants.every((id) => knockout.slots.includes(id));
-    if (!sameEntrants) {
-      const staying = knockout.slots.filter((id) => entrants.includes(id));
-      setKnockout(setEntrants(knockout, [...staying, ...entrants.filter((id) => !staying.includes(id))]));
-    }
+    const sameEntrants = knockout.slots.length === entrants.length && staying.length === entrants.length;
+    if (!sameEntrants) setKnockout(setEntrants(knockout, duelOrder));
     setStatusMessage(null);
     setDueling(true);
   };
 
-  const changeDuels = (next: KnockoutState) => {
+  const changeDuels = (next: KnockoutState, testMode = mode) => {
     setKnockout(next);
     const standings = knockoutResults(next);
     if (!standings) return;
@@ -370,9 +375,25 @@ export const SessionInput: React.FC<SessionInputProps> = ({
         ...prev.find((r) => entrantId(r) === ski_id)!,
         rank,
         diff_cm,
-        is_race_pair: mode === 'glide' ? rank === 1 : undefined,
+        is_race_pair: testMode === 'glide' ? rank === 1 : undefined,
       }))
     );
+  };
+
+  const takeWatchDuels = (next: KnockoutState, testMode: 'glide' | 'product') => {
+    const missing = next.slots.some((id) => !entrants.includes(id));
+    if (missing || entrants.length !== next.slots.length) {
+      setMode(testMode);
+      setResults(
+        next.slots.map((id, i) => {
+          const base = { id: `watch_${Date.now()}_${i}`, rank: i + 1, diff_cm: 0 };
+          if (testMode === 'product') return { ...base, product_name: id, bib: String(i + 1) };
+          const ski = skis.find((s) => s.id === id);
+          return { ...base, ski_id: id, grind: ski?.grind, structure: ski?.structure || 'None' };
+        })
+      );
+    }
+    changeDuels(next, testMode);
   };
 
   const closeDuels = useCallback(() => setDueling(false), []);
@@ -1640,6 +1661,17 @@ export const SessionInput: React.FC<SessionInputProps> = ({
             </Card>
           </div>
         </div>
+      )}
+
+      {(canDuel || (watchPending && entrants.length === 0 && (mode === 'glide' || mode === 'product'))) && (
+        <WatchPanel
+          skis={skis}
+          entrants={duelOrder}
+          mode={mode === 'product' ? 'product' : 'glide'}
+          describe={describeEntrant}
+          onDuels={takeWatchDuels}
+          onShowResult={() => setDueling(true)}
+        />
       )}
 
       {canDuel && (

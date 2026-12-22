@@ -1,0 +1,22 @@
+<strings>
+    <string id="AppName">GodGlid</string>
+    <string id="PairTitle">Koble til GodGlid</string>
+    <string id="PairHint">Skriv koden\ni GodGlid på\nmobilen</string>
+    <string id="WaitTitle">Klar</string>
+    <string id="WaitHint">Send en test\nfra GodGlid</string>
+    <string id="NoPhone">Venter på mobilen</string>
+    <string id="NoServer">GodGlid svarer ikke</string>
+    <string id="Final">Finale</string>
+    <string id="Semifinal">Semifinale</string>
+    <string id="Quarterfinal">Kvartfinale</string>
+    <string id="Round">Runde</string>
+    <string id="WonBy">vant med</string>
+    <string id="Next">Neste</string>
+    <string id="Finish">Ferdig</string>
+    <string id="Winner">Vinner</string>
+    <string id="Sent">Sendt til GodGlid</string>
+    <string id="Sending">Sender</string>
+    <string id="MenuUndo">Angre siste duell</string>
+    <string id="MenuFetch">Hent ny test</string>
+    <string id="MenuPair">Koble til en mobil</string>
+</strings>

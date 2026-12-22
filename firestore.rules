@@ -516,6 +516,54 @@ service cloud.firestore {
         && isValidId(testId)
         && existing().contributorUid == request.auth.uid;
     }
+
+    // --- GARMIN WATCH (NO SIGN-IN ON THE WATCH) ---
+    // The watch makes a channel with a random 128-bit id. Knowing the id gives access, and nothing can be listed.
+    // The channel holds one test at a time: ski numbers, short notes and who won.
+
+    function isWatchChannelId(id) {
+      return id.matches('^[0-9a-f]{32}$');
+    }
+
+    function isShortTextList(list) {
+      return list is list && list.size() <= 16 && list.join('').size() <= 1000;
+    }
+
+    function isValidWatchChannel(data) {
+      return data.keys().hasOnly(['createdAt', 'pairedAt', 'sentAt', 'testId', 'names', 'notes', 'resultFor', 'duels'])
+        && data.createdAt is timestamp
+        && (!('pairedAt' in data) || data.pairedAt is timestamp)
+        && (!('sentAt' in data) || data.sentAt is timestamp)
+        && (!('testId' in data) || (data.testId is string && data.testId.size() <= 20))
+        && (!('names' in data) || isShortTextList(data.names))
+        && (!('notes' in data) || isShortTextList(data.notes))
+        && (!('resultFor' in data) || (data.resultFor is string && data.resultFor.size() <= 20))
+        && (!('duels' in data) || (data.duels is string && data.duels.matches('^([0-9]{1,2}:[0-9]{1,3} ?){0,15}$')));
+    }
+
+    match /watchChannels/{channel} {
+      allow get: if isWatchChannelId(channel);
+      allow list: if false;
+      allow create: if isWatchChannelId(channel)
+        && incoming().keys().hasOnly(['createdAt'])
+        && incoming().createdAt == request.time;
+      allow update: if isWatchChannelId(channel)
+        && isValidWatchChannel(incoming())
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if false;
+    }
+
+    // The short code on the watch leads to its channel for 15 minutes, or until it is used
+    match /watchPairings/{code} {
+      allow get: if resource == null || request.time < existing().createdAt + duration.value(15, 'm');
+      allow list: if false;
+      allow create: if code.matches('^[2-9A-HJ-NP-Z]{6}$')
+        && incoming().keys().hasOnly(['channel', 'createdAt'])
+        && incoming().channel is string
+        && isWatchChannelId(incoming().channel)
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if true;
+    }
   }
 }
-
