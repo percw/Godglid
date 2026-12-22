@@ -308,7 +308,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     {tx('Logg glid, feste og struktur, eller les inn testarket fra papir.', 'Log glide, kick and structure, or read in your paper test sheet.')}
                   </h3>
                   <p className="text-sm text-[#475569] dark:text-[#94A3B8] leading-relaxed">
-                    {tx('Ranger med ett trykk, juster med ±5 cm, kjør utslagstest med 2, 4 eller 8 par og hent lufttemperatur der du står. Håndskrevne ark leses med din egen ChatGPT, Claude eller Gemini.', 'Rank with a tap, adjust by ±5 cm, run 2, 4 or 8 pair knockouts and load the air temperature where you stand. Handwritten sheets are read with your own ChatGPT, Claude or Gemini.')}
+                    {tx('Kjør én og én duell, trykk på vinneren og dra avstanden i cm. Hent lufttemperatur der du står. Håndskrevne ark leses med din egen ChatGPT, Claude eller Gemini.', 'Run one duel at a time, tap the winner and drag the gap in cm. Load the air temperature where you stand. Handwritten sheets are read with your own ChatGPT, Claude or Gemini.')}
                   </p>
                 </div>
                 <div className="pt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs font-mono text-[#475569] dark:text-[#94A3B8]">

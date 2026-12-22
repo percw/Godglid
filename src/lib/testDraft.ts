@@ -1,5 +1,6 @@
 import type { TestResult, TestSession } from '../../types';
 import type { KnockoutState } from './knockout';
+import type { RenamedPair } from './people';
 import type { ScannedTable } from './scannedTables';
 import type { SoloTest } from './soloTest';
 
@@ -22,6 +23,8 @@ export interface TestDraft {
   productCategory: NonNullable<TestSession['product_category']>;
   results: TestResult[];
   knockout: KnockoutState;
+  /** The duels fill the screen. */
+  dueling?: boolean;
   solo?: SoloTest;
   /** Tables from a photo that are not saved yet. */
   scanned?: ScannedTable[];
@@ -43,6 +46,25 @@ export function saveTestDraft(draft: Omit<TestDraft, 'savedAt'>): void {
   } catch {
     // Storage is full or blocked; the test is still on screen
   }
+}
+
+/** Follows a pair that got a new number while a test with it was under way. */
+export function renamePairsInDraft(renamed: RenamedPair[]): void {
+  const draft = loadTestDraft();
+  if (!draft) return;
+  const names = new Map(renamed.map(({ from, to }) => [from, to]));
+  const rename = (id: string) => names.get(id) ?? id;
+  const { slots, winners, gaps } = draft.knockout;
+  saveTestDraft({
+    ...draft,
+    results: draft.results.map((r) => (r.ski_id ? { ...r, ski_id: rename(r.ski_id) } : r)),
+    knockout: {
+      slots: slots.map(rename),
+      winners: Object.fromEntries(Object.entries(winners).map(([run, id]) => [run, rename(id)])),
+      gaps,
+    },
+    solo: draft.solo && !draft.solo.category ? { ...draft.solo, ids: draft.solo.ids.map(rename) } : draft.solo,
+  });
 }
 
 const BLIND_KEY = 'godglid_blind_draft_v1';

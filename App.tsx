@@ -69,6 +69,7 @@ import {
   upsertSkiCloud,
 } from './src/lib/firestoreService';
 import {
+  getSheetVersion,
   getSpreadsheetUrl,
   loadWorkspaceFromSheet,
   mergeAndSyncToSheet,
@@ -95,6 +96,8 @@ import {
   readInvitedSheetId,
 } from './src/lib/autoSetup';
 import { mergeWorkspace, WorkspaceData } from './src/lib/workspaceMerge';
+import { claimLocalWorkspace, describeMe, renamePairs, separatePairs } from './src/lib/people';
+import { loadTestDraft, renamePairsInDraft } from './src/lib/testDraft';
 import { buildRacePlan, type RacePlanRequest } from './src/lib/racePlan';
 import {
   clearLocalWorkspace,
@@ -258,9 +261,17 @@ const App: React.FC = () => {
     : null;
   const queueRef = useRef<OfflineQueueItem[]>(offlineQueue);
 
+  // The signed-in person in a shared sheet
+  const me = useMemo(
+    () => (user && !isDemoMode && backendPref === 'sheets' ? describeMe(user.uid, user.displayName, tx('Meg', 'Me')) : null),
+    [user, isDemoMode, backendPref, lang]
+  );
+
   // Navigation & Modal UI State
-  const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard');
-  const [selectedAthleteId, setSelectedAthleteId] = useState<string>('ALL');
+  const [activeTab, setActiveTab] = useState<ActiveTab>(() => (loadTestDraft()?.dueling ? 'input' : 'dashboard'));
+  const [chosenAthleteId, setSelectedAthleteId] = useState<string | null>(null);
+  // Remounts the logger when a pair in the test under way got a new number
+  const [loggerKey, setLoggerKey] = useState(0);
   const [selectedLocation, setSelectedLocation] = useState<string>('All');
   const [selectedSkiId, setSelectedSkiId] = useState<string | null>(null);
   const [compareSkiIds, setCompareSkiIds] = useState<string[] | null>(null);
@@ -683,7 +694,7 @@ const App: React.FC = () => {
     applyWorkspace(workspace);
     setIsOwnLocalData(true);
     setIsDemoMode(true);
-    setActiveTab(workspace.sessions.length > 0 ? 'dashboard' : 'input');
+    setActiveTab(workspace.sessions.length > 0 && !loadTestDraft()?.dueling ? 'dashboard' : 'input');
   };
 
   // Someone who logs tests without an account goes straight to them, not to the start page
@@ -691,7 +702,10 @@ const App: React.FC = () => {
   useEffect(() => {
     if (!authReady || openedLocalData.current) return;
     openedLocalData.current = true;
-    if (!user && !invitedSheetId && localWorkspace && localWorkspace.sessions.length + localWorkspace.skis.length > 0) {
+    const hasStarted =
+      !!localWorkspace &&
+      localWorkspace.sessions.length + localWorkspace.skis.length + (loadTestDraft()?.results.length ?? 0) > 0;
+    if (!user && !invitedSheetId && hasStarted) {
       enterOwnLocalWorkspace();
     }
   }, [authReady]);
@@ -792,11 +806,14 @@ const App: React.FC = () => {
       skis: nextState.skis ?? current.skis,
       sessions: nextState.sessions ?? current.sessions,
     };
+    // Whoever saves something is listed with their own name
+    if (me && !next.athletes.some((a) => a.id === me.athlete.id)) next.athletes = [...next.athletes, me.athlete];
+    if (me && !next.testers.some((t) => t.id === me.tester.id)) next.testers = [...next.testers, me.tester];
     workspaceRef.current = next;
 
     if (nextState.teamProfile !== undefined) setTeamProfile(nextState.teamProfile);
-    if (nextState.athletes) setAthletes(nextState.athletes);
-    if (nextState.testers) setTesters(nextState.testers);
+    if (next.athletes !== current.athletes) setAthletes(next.athletes);
+    if (next.testers !== current.testers) setTesters(next.testers);
     if (nextState.skis) setSkis(nextState.skis);
     if (nextState.sessions) setSessions(nextState.sessions);
 
@@ -836,19 +853,27 @@ const App: React.FC = () => {
     setSheetSyncing(true);
     try {
       const sentIds = new Set(queueRef.current.map((q) => q.id));
-      const { merged, conflicts, title } = await mergeAndSyncToSheet(
+      const base = loadSyncBase(connectedSheetId);
+      const { merged, conflicts, renamed, title } = await mergeAndSyncToSheet(
         token,
         connectedSheetId,
         getTouchedTabs(queueRef.current),
-        loadSyncBase(connectedSheetId),
+        base,
         local
       );
       // Edits made while the request was running stay queued on top of the synced rows
       const remaining = queueRef.current.filter((q) => !sentIds.has(q.id));
       syncCountRef.current++;
+      const inSheetBefore = new Set(base?.sessions.map((s) => s.id));
+      const withNewIds = (data: WorkspaceData) =>
+        renamePairs(data, renamed, (s) => !inSheetBefore.has(s.id), base ?? merged);
+      if (renamed.length > 0) {
+        renamePairsInDraft(renamed);
+        setLoggerKey((key) => key + 1);
+      }
       const nextWorkspace =
         remaining.length > 0 && workspaceRef.current
-          ? mergeWorkspace(local, workspaceRef.current, merged).merged
+          ? mergeWorkspace(withNewIds(local), withNewIds(workspaceRef.current), merged).merged
           : {
               teamProfile: merged.teamProfile,
               athletes: merged.athletes,
@@ -878,7 +903,17 @@ const App: React.FC = () => {
         new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
       );
       syncFailuresRef.current = 0;
-      if (conflictNote) {
+      if (renamed.length > 0) {
+        setFeedback({
+          isOpen: true,
+          type: 'info',
+          title: tx('Noen andre har samme skinummer', 'Someone else has the same ski number'),
+          message: tx(
+            `Disse parene har fått nytt navn i arket: ${renamed.map((r) => `${r.from} heter nå ${r.to}`).join(', ')}. Testene dine følger med.`,
+            `These pairs have a new name in the sheet: ${renamed.map((r) => `${r.from} is now ${r.to}`).join(', ')}. Your tests follow along.`
+          ),
+        });
+      } else if (conflictNote) {
         setFeedback({
           isOpen: true,
           type: 'info',
@@ -947,6 +982,7 @@ const App: React.FC = () => {
     return () => window.clearTimeout(timer);
   }, [teamNews]);
   const lastPullRef = useRef(Date.now());
+  const sheetVersionRef = useRef('');
   useEffect(() => {
     const pull = async () => {
       if (
@@ -963,8 +999,13 @@ const App: React.FC = () => {
         return;
       }
       lastPullRef.current = Date.now();
+      // Everyone in the group shares Google's limit for reading, so the sheet is only read when it has changed
+      const version = await getSheetVersion(getSheetsAccessToken()!, connectedSheetId).catch(() => '');
+      if (version && version === sheetVersionRef.current) return;
+      if (syncingRef.current || queueRef.current.length > 0) return;
       const known = new Set(workspaceRef.current?.sessions.map((s) => s.id));
       if (!(await fetchFromGoogleSheet(connectedSheetId, undefined, false, true))) return;
+      sheetVersionRef.current = version;
       // Tests logged here while the sheet was loading are not news
       if (queueRef.current.length > 0) return;
       const fromTeam = (loadOfflineSnapshot(connectedSheetId)?.sessions ?? []).filter((s) => !known.has(s.id));
@@ -1001,7 +1042,8 @@ const App: React.FC = () => {
     setAutoSetup('running');
     const hasLocalRecords =
       localWorkspace !== null && localWorkspace.sessions.length + localWorkspace.skis.length > 0;
-    const starter = hasLocalRecords ? localWorkspace : createLocalWorkspace(lang, user.displayName);
+    const unclaimed = hasLocalRecords ? localWorkspace : createLocalWorkspace(lang);
+    const starter = me ? claimLocalWorkspace(unclaimed, me) : unclaimed;
     findOrCreateSheet(sheetsToken, starter)
       .then(async (sheet) => {
         if (hasLocalRecords) {
@@ -1037,12 +1079,12 @@ const App: React.FC = () => {
 
   // Tests logged before sign-in join the sheet the user already had
   useEffect(() => {
-    if (!addLocalToSheet || !sheetLoaded || !localWorkspace || !workspaceRef.current) return;
+    if (!me || !addLocalToSheet || !sheetLoaded || !localWorkspace || !workspaceRef.current) return;
     setAddLocalToSheet(false);
     stageSheetDraft(
       'ALL',
       lang === 'no' ? 'La til tester fra denne enheten' : 'Added tests from this device',
-      addMissingRecords(workspaceRef.current, localWorkspace)
+      addMissingRecords(workspaceRef.current, localWorkspace, me)
     );
     clearLocalWorkspace();
     setLocalWorkspace(null);
@@ -1219,7 +1261,12 @@ const App: React.FC = () => {
     }
   };
 
-  const handleBatchImport = async (payload: { skis: Ski[]; sessions: TestSession[] }) => {
+  const handleBatchImport = async (imported: { skis: Ski[]; sessions: TestSession[] }) => {
+    const current = workspaceRef.current;
+    // Imported numbers that belong to someone else's pair get the owner's initials
+    const payload = current
+      ? separatePairs({ ...current, ...imported }, current, { ski: () => true, session: () => true }).local
+      : imported;
     const skiMap = new Map<string, Ski>(skis.map((s) => [s.id, s]));
     payload.skis.forEach((s) => skiMap.set(s.id, s));
     const nextSkis = Array.from(skiMap.values());
@@ -1436,6 +1483,12 @@ const App: React.FC = () => {
     return Array.from(set).sort();
   }, [sessions]);
 
+  const myAthleteId = me?.athlete.id ?? athletes[0]?.id ?? 'unassigned';
+  // In a shared sheet people see their own skis first
+  const selectedAthleteId =
+    chosenAthleteId ??
+    (skis.some((s) => s.owner_id === myAthleteId) && skis.some((s) => s.owner_id !== myAthleteId) ? myAthleteId : 'ALL');
+
   const visibleSkis = useMemo(() => {
     if (selectedAthleteId === 'ALL') return skis;
     return skis.filter((s) => s.owner_id === selectedAthleteId);
@@ -1557,6 +1610,10 @@ const App: React.FC = () => {
           setAutoSetup('idle');
           setAutoSetupError(null);
           setSheetLoadError(null);
+          // What a friend logged before opening the invite comes along to the shared sheet
+          if (invitedSheetId && localWorkspace && localWorkspace.sessions.length + localWorkspace.skis.length > 0) {
+            setAddLocalToSheet(true);
+          }
           setInvitedSheetId(null);
           clearInviteFromUrl();
           setConnectedSheetId(spreadsheetId);
@@ -1772,6 +1829,7 @@ const App: React.FC = () => {
               athletes={athletes}
               selectedAthleteId={selectedAthleteId}
               onAthleteChange={setSelectedAthleteId}
+              myAthleteId={myAthleteId}
             />
           </div>
 
@@ -1893,10 +1951,25 @@ const App: React.FC = () => {
         {/* Active View Canvas */}
         <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 pb-24 lg:pb-10">
           <Suspense fallback={<Loader2 size={24} className="mx-auto mt-20 animate-spin text-[#0066FF] dark:text-[#00D2FF]" />}>
+          {athletes.length > 1 && ['dashboard', 'fleet', 'history'].includes(activeTab) && (
+            <div className="sm:hidden mb-4">
+              <FilterBar
+                locations={uniqueLocations}
+                selectedLocation={selectedLocation}
+                onLocationChange={setSelectedLocation}
+                athletes={athletes}
+                selectedAthleteId={selectedAthleteId}
+                onAthleteChange={setSelectedAthleteId}
+                myAthleteId={myAthleteId}
+              />
+            </div>
+          )}
           {activeTab === 'dashboard' && (
             <Dashboard
               skis={visibleSkis}
               sessions={visibleSessions}
+              allSkis={skis}
+              allSessions={sessions}
               onSelectSki={(id) => setSelectedSkiId(id)}
               onSelectSession={(id) => setViewSessionId(id)}
               onOpenRaceLab={() => setActiveTab('racelab')}
@@ -1962,7 +2035,10 @@ const App: React.FC = () => {
 
           {activeTab === 'input' && (
             <SessionInput
-              skis={visibleSkis}
+              key={loggerKey}
+              skis={skis}
+              myAthleteId={myAthleteId}
+              myName={me?.athlete.name ?? testers[0]?.name ?? ''}
               athletes={athletes}
               testers={testers}
               waxInventory={waxInventory}
@@ -1992,6 +2068,8 @@ const App: React.FC = () => {
           {activeTab === 'fleet' && (
             <FleetView
               skis={visibleSkis}
+              allSkis={skis}
+              myAthleteId={myAthleteId}
               sessions={sessions}
               athletes={athletes}
               selectedAthleteId={selectedAthleteId}
@@ -2010,6 +2088,7 @@ const App: React.FC = () => {
               sessions={visibleSessions}
               skis={skis}
               athletes={athletes}
+              myAthleteId={myAthleteId}
               testers={testers}
               teamProfile={teamProfile}
               onSelectSession={(id) => setViewSessionId(id)}
@@ -2220,6 +2299,7 @@ const App: React.FC = () => {
       {showCsvImporter && (
         <CsvImporterModal
           athletes={athletes}
+          myAthleteId={myAthleteId}
           existingSkis={skis}
           onImport={handleBatchImport}
           onClose={() => setShowCsvImporter(false)}
