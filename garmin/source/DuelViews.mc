@@ -5,7 +5,7 @@ import Toybox.Timer;
 import Toybox.WatchUi;
 
 const GAP_STEP = 5;
-const GAP_MAX = 995;
+const GAP_MAX = 500;
 
 // One duel fills the screen: the upper half is one pair, the lower half the other.
 // Tap the winner, or press UP or DOWN.
@@ -56,8 +56,8 @@ class DuelView extends WatchUi.View {
         var round = _test.roundOf(_duel);
         var entrants = round.entrants.size();
         var title = entrants == 2 ? Draw.text(Rez.Strings.Final)
-            : entrants <= 4 ? Draw.text(Rez.Strings.Semifinal)
-            : entrants <= 8 ? Draw.text(Rez.Strings.Quarterfinal)
+            : entrants == 4 ? Draw.text(Rez.Strings.Semifinal)
+            : entrants == 8 ? Draw.text(Rez.Strings.Quarterfinal)
             : Draw.text(Rez.Strings.Round) + " " + round.number;
         if (round.duelCount() > 1) {
             title += "  " + (_duel - round.first + 1) + "/" + round.duelCount();

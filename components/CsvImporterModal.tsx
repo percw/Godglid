@@ -5,6 +5,7 @@ import { useI18n } from '../src/lib/i18n';
 
 interface CsvImporterModalProps {
   athletes: Athlete[];
+  myAthleteId: string;
   existingSkis: Ski[];
   onImport: (payload: { skis: Ski[]; sessions: TestSession[] }) => Promise<void> | void;
   onClose: () => void;
@@ -81,6 +82,7 @@ function parseNum(val: string | undefined): number | null {
 
 export const CsvImporterModal: React.FC<CsvImporterModalProps> = ({
   athletes,
+  myAthleteId,
   existingSkis,
   onImport,
   onClose,
@@ -90,7 +92,7 @@ export const CsvImporterModal: React.FC<CsvImporterModalProps> = ({
   const [fileName, setFileName] = useState<string>('');
   const [headers, setHeaders] = useState<string[]>([]);
   const [rows, setRows] = useState<string[][]>([]);
-  const [defaultOwnerId, setDefaultOwnerId] = useState<string>(athletes[0]?.id || 'unassigned');
+  const [defaultOwnerId, setDefaultOwnerId] = useState<string>(myAthleteId);
   const [autoCreateSkis, setAutoCreateSkis] = useState(true);
   const [importing, setImporting] = useState(false);
 

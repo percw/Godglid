@@ -57,8 +57,8 @@ const DICTIONARY: Record<string, { en: string; no: string }> = {
   // Field Logger & Blind Test
   'logger.title': { en: 'Field Test Logger', no: 'Feltlogger for skitest' },
   'logger.subtitle': {
-    en: 'Fast cold-weather logging for glide, kick, blind A/B heats, brackets & AI sheets.',
-    no: 'Rask logging i kulda for glid, feste, blindtest, utslagstest og AI-skanning.',
+    en: 'Fast cold-weather logging for glide, kick, blind A/B heats, duels & AI sheets.',
+    no: 'Rask logging i kulda for glid, feste, blindtest, dueller og AI-skanning.',
   },
   'logger.gloveMode': { en: 'Glove Mode', no: 'Vottemodus' },
   'logger.blindTab': { en: 'Blind A/B', no: 'Blindtest' },
@@ -66,7 +66,6 @@ const DICTIONARY: Record<string, { en: string; no: string }> = {
   'logger.kickTab': { en: 'Classic Kick', no: 'Festetest' },
   'logger.productTab': { en: 'Wax / Product', no: 'Smøring / Produkt' },
   'logger.soloTab': { en: 'Test alone', no: 'Test alene' },
-  'logger.bracketTab': { en: 'Knockout Bracket', no: 'Utslagstest' },
   'logger.ocrTab': { en: 'AI Sheet Scan', no: 'AI-skann ark' },
   'logger.blindSetup': { en: '1. Select Skis & Shuffle Blind Codes', no: '1. Velg ski og trekk blindkoder' },
   'logger.blindLock': { en: 'Lock Identities & Start Blind Run', no: 'Skjul ski-ID og start blindtest' },

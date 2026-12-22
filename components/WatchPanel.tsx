@@ -1,6 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Check, Loader2, Watch } from 'lucide-react';
-import type { Ski } from '../types';
 import { useI18n } from '../src/lib/i18n';
 import { knockoutResults, type KnockoutState } from '../src/lib/knockout';
 import {
@@ -10,6 +9,7 @@ import {
   readyForWatch,
   saveWatchLink,
   watchDuels,
+  sameEntrants,
   watchNote,
   type WatchChannel,
   type WatchLink,
@@ -19,12 +19,14 @@ import {
 const service = () => import('../src/lib/watchService');
 
 interface WatchPanelProps {
-  skis: Ski[];
-  knockout: KnockoutState;
-  /** Puts the duels from the watch into the knockout. */
-  onDuels: (knockout: KnockoutState) => void;
-  /** Goes on to check and save the finished test. */
-  onUseResult: () => void;
+  /** Pairs or products in the order they meet. Empty when nothing is typed on this device. */
+  entrants: string[];
+  mode: 'glide' | 'product';
+  describe: (id: string) => { title: string; detail: string };
+  /** Puts the duels from the watch into the test. */
+  onDuels: (knockout: KnockoutState, mode: 'glide' | 'product') => void;
+  /** Shows the finished test, ready to save. */
+  onShowResult: () => void;
 }
 
 const primaryClass =
@@ -33,7 +35,7 @@ const primaryClass =
 const secondaryClass =
   'min-h-11 px-4 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] font-semibold inline-flex items-center gap-2 cursor-pointer disabled:opacity-40 disabled:cursor-default';
 
-export const WatchPanel: React.FC<WatchPanelProps> = ({ skis, knockout, onDuels, onUseResult }) => {
+export const WatchPanel: React.FC<WatchPanelProps> = ({ entrants, mode, describe, onDuels, onShowResult }) => {
   const { tx } = useI18n();
   const [link, setLinkState] = useState<WatchLink | null>(loadWatchLink);
   const [channel, setChannel] = useState<WatchChannel | null>(null);
@@ -41,8 +43,6 @@ export const WatchPanel: React.FC<WatchPanelProps> = ({ skis, knockout, onDuels,
   const [typed, setTyped] = useState('');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
-  const latest = useRef({ knockout, onDuels });
-  latest.current = { knockout, onDuels };
 
   const setLink = (next: WatchLink | null) => {
     saveWatchLink(next);
@@ -74,13 +74,11 @@ export const WatchPanel: React.FC<WatchPanelProps> = ({ skis, knockout, onDuels,
   const fromWatch = channel && knockoutFromWatch(channel, link?.testId);
   const fromWatchJson = fromWatch ? JSON.stringify(fromWatch) : '';
   // Another test may be on the screen by now; then the duels wait for a tap
-  const sameTest =
-    !!fromWatch &&
-    (knockout.slots.every((s) => !s) || fromWatch.slots.join('\n') === knockout.slots.join('\n'));
+  const sameTest = !!fromWatch && (entrants.length === 0 || sameEntrants(fromWatch.slots, entrants));
 
   const takeDuels = () => {
     if (!link || !fromWatch) return;
-    latest.current.onDuels(fromWatch);
+    onDuels(fromWatch, link.mode ?? mode);
     setLink({ ...link, applied: fromWatchJson });
   };
   useEffect(() => {
@@ -115,11 +113,11 @@ export const WatchPanel: React.FC<WatchPanelProps> = ({ skis, knockout, onDuels,
     try {
       await (await service()).sendTestToWatch(link.channel, {
         testId,
-        names: knockout.slots,
-        notes: knockout.slots.map((id) => watchNote(skis.find((s) => s.id === id))),
+        names: entrants,
+        notes: entrants.map((id) => watchNote(id, describe(id))),
       });
-      setLink({ channel: link.channel, testId });
-      latest.current.onDuels({ slots: knockout.slots, winners: {}, gaps: {} });
+      setLink({ channel: link.channel, testId, mode });
+      onDuels({ slots: entrants, winners: {}, gaps: {} }, mode);
     } catch {
       setProblem(noContact);
     } finally {
@@ -195,13 +193,13 @@ export const WatchPanel: React.FC<WatchPanelProps> = ({ skis, knockout, onDuels,
       ) : standings ? (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="font-bold inline-flex items-center gap-2 text-[#059669] dark:text-[#10B981]">
-            <Check size={18} /> {tx(`Klokka er ferdig. #${standings[0].ski_id} vant.`, `The watch is done. #${standings[0].ski_id} won.`)}
+            <Check size={18} /> {tx(`Klokka er ferdig. ${describe(standings[0].ski_id!).title} vant.`, `The watch is done. ${describe(standings[0].ski_id!).title} won.`)}
           </p>
           <button
             type="button"
             onClick={() => {
               setLink({ channel: link.channel });
-              onUseResult();
+              onShowResult();
             }}
             className={primaryClass}
           >
@@ -216,12 +214,14 @@ export const WatchPanel: React.FC<WatchPanelProps> = ({ skis, knockout, onDuels,
             : tx('Testen er sendt. Åpne GodGlid på klokka.', 'The test is sent. Open GodGlid on the watch.')}
         </p>
       ) : (
-        <p>{tx('Velg parene over, så tar klokka resten.', 'Pick the pairs above, and the watch does the rest.')}</p>
+        <p className="font-bold inline-flex items-center gap-2">
+          <Watch size={18} /> {tx('Kjør duellene fra klokka, med mobilen i lomma.', 'Run the duels from the watch, with the phone in your pocket.')}
+        </p>
       )}
 
       <div className="flex flex-wrap items-center gap-3">
-        {!standings && (
-          <button type="button" onClick={send} disabled={busy || !readyForWatch(knockout.slots)} className={link.testId ? secondaryClass : primaryClass}>
+        {!standings && entrants.length > 0 && (
+          <button type="button" onClick={send} disabled={busy || !readyForWatch(entrants)} className={link.testId ? secondaryClass : primaryClass}>
             {busy ? <Loader2 size={18} className="animate-spin" /> : <Watch size={18} />}
             {link.testId ? tx('Send på nytt', 'Send again') : tx('Send til klokka', 'Send to the watch')}
           </button>

@@ -39,3 +39,9 @@ test('the watch needs two or more different pairs', () => {
   assert.equal(readyForWatch(['1', '1']), false);
   assert.equal(readyForWatch(['1', '2', '3', '']), false);
 });
+
+test('with three pairs the one that rested comes first in the final', () => {
+  const channel = { testId: 't1', names: ['1', '2', '3'], resultFor: 't1', duels: '1:10 2:20' };
+  const knockout = knockoutFromWatch(channel, 't1')!;
+  assert.deepEqual(knockoutResults(knockout)!.map((r) => [r.ski_id, r.diff_cm]), [['3', 0], ['2', 20], ['1', 30]]);
+});

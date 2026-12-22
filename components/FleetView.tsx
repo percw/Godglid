@@ -17,10 +17,14 @@ import { Athlete, Ski, TestSession } from '../types';
 import { computeFleetAuthority } from '../src/lib/analyticsEngine';
 import { useI18n } from '../src/lib/i18n';
 import { Card } from './Card';
+import { SkiForm } from './SkiForm';
 import { describeSki } from '../src/lib/describeSki';
 
 interface FleetViewProps {
   skis: Ski[];
+  /** Also the pairs that are filtered away, so a number is not used twice. */
+  allSkis: Ski[];
+  myAthleteId: string;
   sessions: TestSession[];
   athletes: Athlete[];
   selectedAthleteId: string;
@@ -33,10 +37,10 @@ interface FleetViewProps {
   onOpenCsvImport?: () => void;
 }
 
-const BRANDS = ['Rossignol', 'Fischer', 'Madshus', 'Salomon', 'Atomic', 'Kästle', 'Peltonen'];
-
 export const FleetView: React.FC<FleetViewProps> = ({
   skis,
+  allSkis,
+  myAthleteId,
   sessions,
   athletes,
   selectedAthleteId,
@@ -57,7 +61,7 @@ export const FleetView: React.FC<FleetViewProps> = ({
 
   // Add / Edit Modal State
   const [editingSki, setEditingSki] = useState<Ski | null>(null);
-  const [isNewModal, setIsNewModal] = useState(false);
+  const [adding, setAdding] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const authorityMap = useMemo(() => {
@@ -94,40 +98,6 @@ export const FleetView: React.FC<FleetViewProps> = ({
       if (prev.length >= 3) return [...prev.slice(1), id];
       return [...prev, id];
     });
-  };
-
-  const openAddModal = () => {
-    const defaultOwner =
-      selectedAthleteId !== 'ALL'
-        ? selectedAthleteId
-        : athletes[0]?.id || 'unassigned';
-    setIsNewModal(true);
-    setEditingSki({
-      id: '',
-      nickname: '',
-      owner_id: defaultOwner,
-      brand: 'Rossignol',
-      model: '',
-      technique: 'Skate',
-      construction: 'Universal',
-      grind: '',
-      structure: 'None',
-      is_active: true,
-      created_at: new Date().toISOString(),
-    });
-  };
-
-  const handleSaveSki = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!editingSki || !editingSki.id.trim()) return;
-    await onUpsertSki(
-      {
-        ...editingSki,
-        id: editingSki.id.trim(),
-      },
-      !isNewModal
-    );
-    setEditingSki(null);
   };
 
   return (
@@ -189,7 +159,7 @@ export const FleetView: React.FC<FleetViewProps> = ({
           )}
           <button
             type="button"
-            onClick={openAddModal}
+            onClick={() => setAdding(true)}
             className="h-10 px-4 rounded-lg bg-[#0066FF] hover:bg-[#0052CC] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Plus size={15} /> {tx('Legg til par', 'Add pair')}
@@ -349,7 +319,6 @@ export const FleetView: React.FC<FleetViewProps> = ({
                   <button
                     type="button"
                     onClick={() => {
-                      setIsNewModal(false);
                       setEditingSki({ ...ski });
                     }}
                     className="shrink-0 w-10 h-10 flex items-center justify-center text-[#475569] dark:text-[#94A3B8] cursor-pointer"
@@ -460,8 +429,7 @@ export const FleetView: React.FC<FleetViewProps> = ({
                           <button
                             type="button"
                             onClick={() => {
-                              setIsNewModal(false);
-                              setEditingSki({ ...ski });
+                                      setEditingSki({ ...ski });
                             }}
                             className="p-1.5 rounded-md text-[#475569] dark:text-[#94A3B8] hover:text-[#0066FF] dark:hover:text-[#00D2FF] cursor-pointer"
                             aria-label={tx(`Endre ski ${ski.id}`, `Edit ski ${ski.id}`)}
@@ -545,253 +513,18 @@ export const FleetView: React.FC<FleetViewProps> = ({
         </div>
       )}
 
-      {/* Add / Edit Ski Modal */}
-      {editingSki && (
-        <div
-          className="fixed inset-0 z-[90] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto"
-          onClick={() => setEditingSki(null)}
-        >
-          <div
-            className="w-full max-w-lg bg-white dark:bg-[#111827] border border-[#E2E8F0] dark:border-[#1E293B] rounded-2xl overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="px-6 py-4 border-b border-[#E2E8F0] dark:border-[#1E293B] flex items-center justify-between">
-              <h3 className="font-display text-base font-extrabold">
-                {isNewModal ? tx('Legg til skipar', 'Add pair') : tx(`Endre ski #${editingSki.id}`, `Edit Ski #${editingSki.id}`)}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setEditingSki(null)}
-                className="text-[#94A3B8] hover:text-[#0E1726] dark:hover:text-[#F1F5F9] cursor-pointer"
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <form onSubmit={handleSaveSki} className="p-6 space-y-4 text-xs">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-semibold text-[#475569] dark:text-[#94A3B8] mb-1">
-                    {tx('Nummer på skiene *', 'Number on the skis *')}
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    disabled={!isNewModal}
-                    value={editingSki.id}
-                    onChange={(e) => setEditingSki({ ...editingSki, id: e.target.value })}
-                    placeholder={tx('f.eks. 12', 'e.g. 12')}
-                    className="w-full h-9 px-3 rounded-lg bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B] font-mono disabled:opacity-60"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold text-[#475569] dark:text-[#94A3B8] mb-1">
-                    {tx('Kallenavn (valgfritt)', 'Nickname (Optional)')}
-                  </label>
-                  <input
-                    type="text"
-                    value={editingSki.nickname || ''}
-                    onChange={(e) => setEditingSki({ ...editingSki, nickname: e.target.value })}
-                    placeholder={tx('f.eks. Rennskia', 'e.g. Falun Rocket')}
-                    className="w-full h-9 px-3 rounded-lg bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B]"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-3 gap-3">
-                <div>
-                  <label className="block font-semibold text-[#475569] dark:text-[#94A3B8] mb-1">
-                    {tx('Merke', 'Brand')}
-                  </label>
-                  <select
-                    value={editingSki.brand}
-                    onChange={(e) => setEditingSki({ ...editingSki, brand: e.target.value })}
-                    className="w-full h-9 px-2.5 rounded-lg bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B]"
-                  >
-                    {BRANDS.map((b) => (
-                      <option key={b} value={b}>
-                        {b}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block font-semibold text-[#475569] dark:text-[#94A3B8] mb-1">
-                    {tx('Teknikk', 'Technique')}
-                  </label>
-                  <select
-                    value={editingSki.technique}
-                    onChange={(e) =>
-                      setEditingSki({
-                        ...editingSki,
-                        technique: e.target.value as 'Skate' | 'Classic',
-                      })
-                    }
-                    className="w-full h-9 px-2.5 rounded-lg bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B]"
-                  >
-                    <option value="Skate">{tx('Skøyting', 'Skate')}</option>
-                    <option value="Classic">{tx('Klassisk', 'Classic')}</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block font-semibold text-[#475569] dark:text-[#94A3B8] mb-1">
-                    {tx('Type', 'Type')}
-                  </label>
-                  <select
-                    value={editingSki.construction}
-                    onChange={(e) =>
-                      setEditingSki({
-                        ...editingSki,
-                        construction: e.target.value as Ski['construction'],
-                      })
-                    }
-                    className="w-full h-9 px-2.5 rounded-lg bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B]"
-                  >
-                    <option value="Cold">{tx('Kald', 'Cold')}</option>
-                    <option value="Universal">{tx('Universal', 'Universal')}</option>
-                    <option value="Warm">{tx('Varm', 'Warm')}</option>
-                    <option value="Wet">{tx('Våt', 'Wet')}</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-3 gap-3">
-                <div>
-                  <label className="block font-semibold text-[#475569] dark:text-[#94A3B8] mb-1">
-                    {tx('Modell', 'Model')}
-                  </label>
-                  <input
-                    type="text"
-                    value={editingSki.model}
-                    onChange={(e) => setEditingSki({ ...editingSki, model: e.target.value })}
-                    className="w-full h-9 px-3 rounded-lg bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B]"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold text-[#475569] dark:text-[#94A3B8] mb-1">
-                    {tx('Steinslip', 'Stone Grind')}
-                  </label>
-                  <input
-                    type="text"
-                    value={editingSki.grind}
-                    onChange={(e) => setEditingSki({ ...editingSki, grind: e.target.value })}
-                    placeholder={tx('f.eks. fin lineær', 'e.g. fine linear')}
-                    className="w-full h-9 px-3 rounded-lg bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B] font-mono"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold text-[#475569] dark:text-[#94A3B8] mb-1">
-                    {tx('Utøver', 'Athlete')}
-                  </label>
-                  <select
-                    value={editingSki.owner_id}
-                    onChange={(e) => setEditingSki({ ...editingSki, owner_id: e.target.value })}
-                    className="w-full h-9 px-2.5 rounded-lg bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B]"
-                  >
-                    {athletes.map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {a.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              {/* Camber DNA Inputs */}
-              <div className="pt-2 border-t border-[#E2E8F0] dark:border-[#1E293B]">
-                <p className="font-mono uppercase tracking-wider text-[10px] font-bold text-[#0066FF] dark:text-[#00D2FF] mb-2">
-                  {tx('Spenn og trykksoner (valgfritt)', 'Camber and pressure zones (optional)')}
-                </p>
-                <div className="grid grid-cols-4 gap-2.5">
-                  <div>
-                    <label className="block font-mono text-[11px] text-[#475569] dark:text-[#94A3B8] mb-1">
-                      {tx('FA (stivhet)', 'FA (stiffness)')}
-                    </label>
-                    <input
-                      type="number"
-                      step="1"
-                      value={editingSki.fa ?? ''}
-                      onChange={(e) =>
-                        setEditingSki({
-                          ...editingSki,
-                          fa: e.target.value ? Number(e.target.value) : undefined,
-                        })
-                      }
-                      className="w-full h-9 px-2.5 rounded-lg bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B] font-mono"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-mono text-[11px] text-[#475569] dark:text-[#94A3B8] mb-1">
-                      {tx('HR (mm)', 'HR (mm)')}
-                    </label>
-                    <input
-                      type="number"
-                      step="0.1"
-                      value={editingSki.hr ?? ''}
-                      onChange={(e) =>
-                        setEditingSki({
-                          ...editingSki,
-                          hr: e.target.value ? Number(e.target.value) : undefined,
-                        })
-                      }
-                      className="w-full h-9 px-2.5 rounded-lg bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B] font-mono"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-mono text-[11px] text-[#475569] dark:text-[#94A3B8] mb-1">
-                      {tx('P1 (foran)', 'P1 (Front)')}
-                    </label>
-                    <input
-                      type="number"
-                      step="1"
-                      value={editingSki.p1 ?? ''}
-                      onChange={(e) =>
-                        setEditingSki({
-                          ...editingSki,
-                          p1: e.target.value ? Number(e.target.value) : undefined,
-                        })
-                      }
-                      className="w-full h-9 px-2.5 rounded-lg bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B] font-mono"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-mono text-[11px] text-[#475569] dark:text-[#94A3B8] mb-1">
-                      {tx('P2 (bak)', 'P2 (Rear)')}
-                    </label>
-                    <input
-                      type="number"
-                      step="1"
-                      value={editingSki.p2 ?? ''}
-                      onChange={(e) =>
-                        setEditingSki({
-                          ...editingSki,
-                          p2: e.target.value ? Number(e.target.value) : undefined,
-                        })
-                      }
-                      className="w-full h-9 px-2.5 rounded-lg bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B] font-mono"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <div className="flex justify-end gap-2 pt-3 border-t border-[#E2E8F0] dark:border-[#1E293B]">
-                <button
-                  type="button"
-                  onClick={() => setEditingSki(null)}
-                  className="h-9 px-4 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] font-semibold cursor-pointer"
-                >
-                  {tx('Avbryt', 'Cancel')}
-                </button>
-                <button
-                  type="submit"
-                  className="h-9 px-5 rounded-lg bg-[#0066FF] hover:bg-[#0052CC] text-white font-bold cursor-pointer"
-                >
-                  {isNewModal ? tx('Legg til', 'Add Pair') : tx('Lagre', 'Save Changes')}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+      {(adding || editingSki) && (
+        <SkiForm
+          ski={editingSki ?? undefined}
+          allSkis={allSkis}
+          athletes={athletes}
+          ownerId={selectedAthleteId !== 'ALL' ? selectedAthleteId : myAthleteId}
+          onSave={onUpsertSki}
+          onClose={() => {
+            setAdding(false);
+            setEditingSki(null);
+          }}
+        />
       )}
 
       {/* Inline Delete Confirmation */}

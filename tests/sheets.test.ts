@@ -54,7 +54,8 @@ class FakeSheets {
           return json({ error: { message: 'exceeds grid limits' } }, 400);
         }
         const existing = this.tabs.get(tab)!;
-        this.tabs.set(tab, [...values, ...existing.slice(values.length)]);
+        const start = Number(range.match(/!A(\d+)$/)![1]) - 1;
+        this.tabs.set(tab, [...existing.slice(0, start), ...values, ...existing.slice(start + values.length)]);
       }
       return json({});
     }

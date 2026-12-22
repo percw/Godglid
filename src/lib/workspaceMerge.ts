@@ -1,3 +1,4 @@
+import { separatePairs, type RenamedPair } from './people';
 import type { Athlete, RaceBag, Ski, TeamProfile, Tester, TestSession } from '../../types';
 
 export interface WorkspaceData {
@@ -12,6 +13,10 @@ export interface MergeResult {
   merged: WorkspaceData;
   /** Records changed both here and in the sheet since the last sync. The local version wins. */
   conflicts: string[];
+  /** Pairs that got a new id because a teammate has a pair with the same number. */
+  renamed: RenamedPair[];
+  /** This device's records, with the new ids. */
+  local: WorkspaceData;
 }
 
 // Undefined, null, false and '' all become an empty or default cell in the sheet, and key order carries no meaning.
@@ -86,9 +91,18 @@ function mergeRecords<T extends { id: string }>(
 
 export function mergeWorkspace(
   base: WorkspaceData | null,
-  local: WorkspaceData,
+  localAsSaved: WorkspaceData,
   remote: WorkspaceData
 ): MergeResult {
+  const baseSkis = new Set(base?.skis.map((s) => s.id));
+  const baseSessions = new Set(base?.sessions.map((s) => s.id));
+  // Without a base nothing can be proven new here
+  const { local, renamed } = base
+    ? separatePairs(localAsSaved, remote, {
+        ski: (s) => !baseSkis.has(s.id),
+        session: (s) => !baseSessions.has(s.id),
+      })
+    : { local: localAsSaved, renamed: [] };
   const conflicts: string[] = [];
   const pick = <K extends 'name' | 'waxInventory'>(key: K): TeamProfile[K] => {
     const localValue = local.teamProfile[key];
@@ -117,5 +131,5 @@ export function mergeWorkspace(
     ),
   };
 
-  return { merged, conflicts };
+  return { merged, conflicts, renamed, local };
 }

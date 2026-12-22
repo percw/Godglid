@@ -20,6 +20,7 @@ interface HistoryViewProps {
   sessions: TestSession[];
   skis: Ski[];
   athletes: Athlete[];
+  myAthleteId: string;
   testers: Tester[];
   teamProfile: TeamProfile | null;
   onSelectSession: (id: string) => void;
@@ -33,6 +34,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   sessions,
   skis,
   athletes,
+  myAthleteId,
   testers,
   teamProfile,
   onSelectSession,
@@ -207,7 +209,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
             existingSkiIds.add(skiId);
             newSkis.push({
               id: skiId,
-              owner_id: athletes[0]?.id || 'unassigned',
+              owner_id: myAthleteId,
               brand: 'Unknown',
               model: 'CSV Import',
               technique: 'Skate',

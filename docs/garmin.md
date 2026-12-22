@@ -5,7 +5,7 @@ Prepare a test in GodGlid, then run it from the watch: one duel at a time, with 
 ## Using it
 
 1. Open GodGlid on the watch. It shows a code of six characters.
-2. In GodGlid on the phone, pick the pairs, press **Koble til klokka** (Connect the watch) and type the code. This is only needed once.
+2. In GodGlid on the phone, pick the pairs or products, press **Koble til klokka** (Connect the watch) and type the code. This is only needed once.
 3. Press **Send til klokka** (Send to the watch).
 4. On the watch, tap the winner. With buttons, UP is the upper pair and DOWN the lower one.
 5. Scroll to the distance in centimetres by dragging or with UP and DOWN, then confirm with START or the green button.
