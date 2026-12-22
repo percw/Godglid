@@ -26,3 +26,8 @@ dist-ssr
 *.sqlite
 .env
 migrated_prompt_history
+
+# Garmin builds and the signing key
+garmin/bin
+*.der
+*.pem

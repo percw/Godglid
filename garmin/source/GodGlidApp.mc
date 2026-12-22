@@ -11,6 +11,7 @@ class GodGlidApp extends Application.AppBase {
     private var _timer as Timer.Timer?;
     // True while the watch shows a screen where a new test may appear
     private var _idle as Boolean = true;
+    private var _pairing as Boolean = false;
 
     function initialize() {
         AppBase.initialize();
@@ -46,7 +47,8 @@ class GodGlidApp extends Application.AppBase {
         var session = getSession();
         var test = session.test;
         _idle = !session.paired || test == null || test.isDone();
-        if (!session.paired) {
+        _pairing = !session.paired;
+        if (_pairing) {
             return [new PairView(session), new IdleDelegate()];
         }
         if (test == null) {
@@ -66,13 +68,11 @@ class GodGlidApp extends Application.AppBase {
     }
 
     function onSessionChange(newTest as Boolean) as Void {
-        var session = getSession();
-        var wasIdle = _idle;
         if (newTest) {
             buzz(400);
         }
         // Pairing and new tests change the screen. A duel under way is left alone.
-        if (newTest || (wasIdle && session.paired && WatchUi.getCurrentView()[0] instanceof PairView)) {
+        if (newTest || (_pairing && getSession().paired)) {
             showCurrent(WatchUi.SLIDE_LEFT);
         } else {
             WatchUi.requestUpdate();

@@ -30,6 +30,9 @@ interface WatchPanelProps {
 const primaryClass =
   'min-h-12 px-5 rounded-xl bg-[#0066FF] hover:bg-[#0052CC] text-white text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-40 disabled:cursor-default';
 
+const secondaryClass =
+  'min-h-11 px-4 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] font-semibold inline-flex items-center gap-2 cursor-pointer disabled:opacity-40 disabled:cursor-default';
+
 export const WatchPanel: React.FC<WatchPanelProps> = ({ skis, knockout, onDuels, onUseResult }) => {
   const { tx } = useI18n();
   const [link, setLinkState] = useState<WatchLink | null>(loadWatchLink);
@@ -146,7 +149,7 @@ export const WatchPanel: React.FC<WatchPanelProps> = ({ skis, knockout, onDuels,
             <Watch size={18} /> {tx('Kjør testen fra Garmin-klokka', 'Run the test from your Garmin watch')}
           </p>
           {!asking && (
-            <button type="button" onClick={() => setAsking(true)} className="min-h-11 px-4 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] font-semibold cursor-pointer">
+            <button type="button" onClick={() => setAsking(true)} className={secondaryClass}>
               {tx('Koble til klokka', 'Connect the watch')}
             </button>
           )}
@@ -154,7 +157,7 @@ export const WatchPanel: React.FC<WatchPanelProps> = ({ skis, knockout, onDuels,
         {asking && (
           <label className="block space-y-2">
             <span>{tx('Åpne GodGlid på klokka og skriv koden du ser der.', 'Open GodGlid on the watch and type the code it shows.')}</span>
-            <span className="flex items-center gap-3">
+            <span className="mt-2 flex items-center gap-3">
               <input
                 autoFocus
                 value={typed}
@@ -218,7 +221,7 @@ export const WatchPanel: React.FC<WatchPanelProps> = ({ skis, knockout, onDuels,
 
       <div className="flex flex-wrap items-center gap-3">
         {!standings && (
-          <button type="button" onClick={send} disabled={busy || !readyForWatch(knockout.slots)} className={primaryClass}>
+          <button type="button" onClick={send} disabled={busy || !readyForWatch(knockout.slots)} className={link.testId ? secondaryClass : primaryClass}>
             {busy ? <Loader2 size={18} className="animate-spin" /> : <Watch size={18} />}
             {link.testId ? tx('Send på nytt', 'Send again') : tx('Send til klokka', 'Send to the watch')}
           </button>
