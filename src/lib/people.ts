@@ -10,25 +10,18 @@ export interface Me {
   tester: Tester;
 }
 
-/** "Kari Anne Nordmann" becomes "Kari Anne N.", so people with the same first name can be told apart. */
-export function shortName(displayName: string): string {
-  const parts = displayName.trim().split(/\s+/);
-  if (parts.length < 2) return parts[0];
-  return `${parts.slice(0, -1).join(' ')} ${parts[parts.length - 1][0].toUpperCase()}.`;
-}
-
 const initialsOf = (name: string) =>
   name
     .split(/\s+/)
     .filter(Boolean)
     .map((part) => part[0])
+    .filter((_, i, all) => i === 0 || i === all.length - 1)
     .join('')
-    .slice(0, 3)
     .toUpperCase();
 
 /** The signed-in person as they appear in a shared sheet. The ids are the same on all their devices. */
 export function describeMe(uid: string, displayName: string | null | undefined, fallback: string): Me {
-  const name = displayName?.trim() ? shortName(displayName) : fallback;
+  const name = displayName?.trim() || fallback;
   const initials = initialsOf(name);
   const key = uid.slice(0, 12);
   return {

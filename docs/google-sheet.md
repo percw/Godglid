@@ -17,3 +17,10 @@ GodGlid also writes `GodGlid_Oversikt`, a first tab with one line per active pai
 Columns are found by position. Keep the header row and the column order in the other tabs; rows can be sorted and values edited freely.
 
 Sync compares three versions: the sheet as it was last read, this device, and the sheet now. Only your own changes are written on top of teammates' rows. If both sides changed the same record, yours is kept and the app names the record.
+
+## Several people in one sheet
+
+- Each person is listed under their own name in `GodGlid_Athletes` when they first save something. `owner_id` in `GodGlid_Skis` says whose pair it is.
+- A pair is known by its number, and a number can only be used once in the sheet. If a friend already has a pair 12, yours is saved as `12-KN` (12 and your initials). Tests you logged with it follow along.
+- New rows are added at the end, and a changed pair or test only rewrites its own rows, so people can save at the same moment.
+- The app checks once a minute whether the sheet has changed, and only reads it then. If Google asks it to slow down, it waits and tries again.

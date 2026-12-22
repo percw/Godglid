@@ -360,7 +360,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
           <div className="mt-2 flex items-baseline justify-between gap-2">
             <span className="font-mono text-2xl font-bold tabular-nums">
               {thermalStats.min !== null
-                ? `${thermalStats.min}°..${thermalStats.max! > 0 ? '+' : ''}${thermalStats.max}°`
+                ? [...new Set([thermalStats.min, thermalStats.max!])].map((t) => `${t > 0 ? '+' : ''}${t}°`).join(' .. ')
                 : '—'}
             </span>
           </div>

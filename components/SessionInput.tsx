@@ -18,6 +18,7 @@ import {
   QrCode,
   Share2,
   User,
+  X,
 } from 'lucide-react';
 import { Athlete, Ski, Tester, TestResult, TestSession } from '../types';
 import { useI18n } from '../src/lib/i18n';
@@ -100,6 +101,10 @@ export const SessionInput: React.FC<SessionInputProps> = ({
   // On a phone the less used fields are folded away, so the test itself is close
   const [showMoreConditions, setShowMoreConditions] = useState(false);
   const moreConditionsClass = showMoreConditions ? '' : 'hidden sm:block';
+  const [showConditions, setShowConditions] = useState(false);
+  const endsWithDuels = mode === 'glide' || mode === 'product';
+  /** Set when the result is entered by hand instead of in duels. */
+  const [byHand, setByHand] = useState(false);
   const [gloveMode, setGloveMode] = useState(false);
   const [aiBridgeOpen, setAiBridgeOpen] = useState(false);
   const [lastSavedSessionId, setLastSavedSessionId] = useState<string | null>(null);
@@ -169,6 +174,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
     setNotes('');
     setKnockout(NO_DUELS);
     setDueling(false);
+    setByHand(false);
     setSolo(EMPTY_SOLO);
     setShowDraftNotice(false);
   };
@@ -340,6 +346,8 @@ export const SessionInput: React.FC<SessionInputProps> = ({
   const entrantId = (r: TestResult) => r.ski_id || r.product_name || '';
   const entrants = Array.from(new Set(results.map(entrantId).filter(Boolean)));
   const canDuel = (mode === 'glide' || mode === 'product') && entrants.length > 1;
+  // Before anything is measured, a phone only needs to show which pairs are in
+  const compact = endsWithDuels && !byHand && results.every((r) => !r.diff_cm);
   const duelsRun = Object.keys(knockout.winners).length;
 
   const startDuels = () => {
@@ -511,6 +519,10 @@ export const SessionInput: React.FC<SessionInputProps> = ({
     });
   };
 
+  // Friends at the same place can save at the same moment, so the time alone is not enough
+  const newTestId = (kind = '') =>
+    `${date}-${location.trim().replace(/[^a-zA-Z0-9]/g, '_')}-${kind}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+
   const handleSave = async () => {
     if (results.length === 0) {
       setStatusMessage({ type: 'error', text: tx('Legg til minst ett par eller produkt før du lagrer.', 'Add at least one ski or product result before saving.') });
@@ -547,7 +559,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
       }
 
       const session: TestSession = {
-        id: `${date}-${location.trim().replace(/[^a-zA-Z0-9]/g, '_')}-${Date.now().toString(36)}`,
+        id: newTestId(),
         date,
         location: location.trim() || tx('Ukjent sted', 'Unknown venue'),
         session_type: mode === 'product' ? 'Product' : 'Fleet',
@@ -592,7 +604,6 @@ export const SessionInput: React.FC<SessionInputProps> = ({
     setStatusMessage(null);
     try {
       const technique = chosenTechnique ?? 'Skate';
-      const stamp = Date.now();
       await onSaveScanned({
         skis: newPairs.map((id) => ({
           id,
@@ -609,7 +620,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
         sessions: ocrTables.map((table, i) => {
           const { isProduct, category, results: rows } = readScannedTable(table, skis, i);
           return {
-            id: `${date}-${location.trim().replace(/[^a-zA-Z0-9]/g, '_')}-${stamp.toString(36)}-${i + 1}`,
+            id: newTestId(),
             date,
             location: location.trim() || tx('Ukjent sted', 'Unknown venue'),
             session_type: isProduct ? 'Product' : 'Fleet',
@@ -644,7 +655,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
     summaryNote: string;
   }) => {
     const session: TestSession = {
-      id: `${date}-${location.trim().replace(/[^a-zA-Z0-9]/g, '_')}-blind-${Date.now().toString(36)}`,
+      id: newTestId('blind-'),
       date,
       location: location.trim() || tx('Ukjent sted', 'Unknown venue'),
       session_type: payload.sessionType,
@@ -691,12 +702,12 @@ export const SessionInput: React.FC<SessionInputProps> = ({
     { id: 'ocr', label: t('logger.ocrTab'), icon: Camera },
   ];
 
-  const temperatureRuler = (label: string, value: string, set: (value: string) => void) => (
+  const temperatureRuler = (label: string, value: string, set: (value: string) => void, start = -5) => (
     <ScrollRuler
       min={-35}
       max={15}
       step={0.5}
-      start={-5}
+      start={start}
       value={value === '' || Number.isNaN(parseFloat(value)) ? null : parseFloat(value)}
       label={label}
       unit="°C"
@@ -705,6 +716,8 @@ export const SessionInput: React.FC<SessionInputProps> = ({
   );
   const degrees = (value: string) =>
     value === '' ? tx('ikke satt', 'not set') : `${value.replace('-', '−').replace('.', lang === 'no' ? ',' : '.')} °C`;
+  // The snow is seldom far from the air temperature
+  const snowStart = airTemp === '' ? -5 : Math.round(parseFloat(airTemp) * 2) / 2;
   const airLabel = tx('Lufttemperatur', 'Air temperature');
   const snowLabel = tx('Snøtemperatur', 'Snow temperature');
 
@@ -856,8 +869,25 @@ export const SessionInput: React.FC<SessionInputProps> = ({
         </div>
       )}
 
+      {/* The duels end by asking for the conditions, so on a phone the pairs come first */}
+      {endsWithDuels && !showConditions && (
+        <button
+          type="button"
+          onClick={() => setShowConditions(true)}
+          className="sm:hidden w-full min-h-12 px-4 py-2 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-white dark:bg-[#111827] flex items-center justify-between gap-3 text-sm font-semibold cursor-pointer"
+        >
+          <span>{tx('Sted og føre', 'Place and conditions')}</span>
+          <span className="truncate">
+            {[location, airTemp && degrees(airTemp)].filter(Boolean).join(', ') || tx('Kan vente', 'Can wait')}
+          </span>
+        </button>
+      )}
+
       {/* Environment & Conditions Bar */}
-      <Card title={tx('Sted og føre', 'Venue & Snow Conditions')}>
+      <Card
+        title={tx('Sted og føre', 'Venue & Snow Conditions')}
+        className={endsWithDuels && !showConditions ? 'hidden sm:block' : ''}
+      >
         <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3 text-xs">
           <div className="col-span-2">
             <label className="block font-semibold text-[#475569] dark:text-[#94A3B8] mb-1">
@@ -931,7 +961,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
                 <span>{snowLabel}</span>
                 <span className="tabular-nums">{degrees(snowTemp)}</span>
               </p>
-              {temperatureRuler(snowLabel, snowTemp, setSnowTemp)}
+              {temperatureRuler(snowLabel, snowTemp, setSnowTemp, snowStart)}
             </div>
           </div>
           <button
@@ -1268,7 +1298,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
                     placeholder={tx('Nummer, merke, slip eller navn ...', 'Number, brand, grind or name ...')}
                     className="w-full h-10 px-3 rounded-lg bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B] text-xs"
                   />
-                  {canAddTypedSki && (
+                  {canAddTypedSki && (/\d/.test(typedSkiId) || availableSkis.length === 0) && (
                     <button
                       type="button"
                       onClick={() => addNewSkiToHeat(newPairId)}
@@ -1317,6 +1347,8 @@ export const SessionInput: React.FC<SessionInputProps> = ({
               subtitle={
                 mode === 'kick'
                   ? tx('Gi feste og glid karakter fra 1 til 10', 'Score kick and glide from 1 to 10')
+                  : compact
+                  ? tx('Velg parene og start duellene', 'Choose the pairs and start the duels')
                   : tx('Still avstanden bak vinneren, eller flytt med pilene', 'Set the gap behind the winner, or move with the arrows')
               }
             >
@@ -1326,7 +1358,38 @@ export const SessionInput: React.FC<SessionInputProps> = ({
                   {tx('Legg til ski eller produkter for å starte testen.', 'Add skis or products to start the test.')}
                 </div>
               ) : (
-                <div className="space-y-2.5">
+                <>
+                {compact && (
+                  <div className="sm:hidden space-y-3">
+                    <ul className="flex flex-wrap gap-2">
+                      {results.map((r) => {
+                        const { title } = describeEntrant(entrantId(r));
+                        return (
+                          <li key={r.id}>
+                            <button
+                              type="button"
+                              onClick={() => removeResult(r.id)}
+                              aria-label={tx(`Ta ut ${title}`, `Remove ${title}`)}
+                              className="h-11 pl-4 pr-3 rounded-xl bg-[#0E1726] dark:bg-[#F1F5F9] text-white dark:text-[#0E1726] font-bold inline-flex items-center gap-2 cursor-pointer"
+                            >
+                              {title} <X size={16} />
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                    {results.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => setByHand(true)}
+                        className="h-11 text-sm font-bold text-[#0066FF] dark:text-[#00D2FF] cursor-pointer"
+                      >
+                        {tx('Før resultatet uten dueller', 'Enter the result without duels')}
+                      </button>
+                    )}
+                  </div>
+                )}
+                <div className={`space-y-2.5 ${compact ? 'hidden sm:block' : ''}`}>
                   {results.map((r, idx) => (
                     <div
                       key={r.id}
@@ -1518,10 +1581,11 @@ export const SessionInput: React.FC<SessionInputProps> = ({
                     </div>
                   ))}
                 </div>
+                </>
               )}
 
               {/* Notes + Save Bar */}
-              <div className="mt-5 pt-4 border-t border-[#E2E8F0] dark:border-[#1E293B] space-y-3">
+              <div className={`${compact ? 'hidden sm:block' : ''} mt-5 pt-4 border-t border-[#E2E8F0] dark:border-[#1E293B] space-y-3`}>
                 <textarea
                   rows={2}
                   value={notes}
@@ -1579,11 +1643,15 @@ export const SessionInput: React.FC<SessionInputProps> = ({
       )}
 
       {canDuel && (
-        <div className="sticky z-20 bottom-[calc(5rem+env(safe-area-inset-bottom))] lg:bottom-6">
+        <div className={compact ? 'sticky z-20 bottom-[calc(5rem+env(safe-area-inset-bottom))] lg:bottom-6' : ''}>
           <button
             type="button"
             onClick={startDuels}
-            className="w-full h-14 px-5 rounded-2xl bg-[#0066FF] hover:bg-[#0052CC] text-white text-lg font-bold inline-flex items-center justify-center gap-2.5 shadow-lg cursor-pointer"
+            className={`w-full h-14 px-5 rounded-2xl text-lg font-bold inline-flex items-center justify-center gap-2.5 cursor-pointer ${
+              compact
+                ? 'bg-[#0066FF] hover:bg-[#0052CC] text-white shadow-lg'
+                : 'border border-[#0066FF] text-[#0066FF] dark:border-[#00D2FF] dark:text-[#00D2FF]'
+            }`}
           >
             <Swords size={20} />
             {duelsRun === 0
@@ -1615,7 +1683,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
                     <span>{label}</span>
                     <span className="tabular-nums">{degrees(value)}</span>
                   </p>
-                  {temperatureRuler(label, value, set)}
+                  {temperatureRuler(label, value, set, set === setSnowTemp ? snowStart : -5)}
                 </div>
               ))}
               {airTemp === '' && (

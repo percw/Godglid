@@ -4,6 +4,7 @@ import { INITIAL_SESSIONS, INITIAL_SKIS } from '../db';
 import { knockoutResults, knockoutRounds, setEntrants, setRunWinner } from '../src/lib/knockout';
 import {
   bestKickWax,
+  recommendAcross,
   recommendGlide,
   recommendKick,
   recommendProduct,
@@ -104,4 +105,18 @@ test('correcting a duel only drops the later duels it changes', () => {
   // A fifth pair moves everyone in round 2, but round 1 stands
   assert.deepEqual(setEntrants(state, ['A', 'B', 'C', 'D', 'E']).winners, { r1_0: 'A', r1_1: 'C' });
   assert.deepEqual(setEntrants(state, ['A', 'B', 'C']).winners, { r1_0: 'A' });
+});
+
+test('brands are compared across owners, and few pairs are never called certain', () => {
+  const pair = (id: string, brand: string, owner_id: string) => ({ ...skis[0], id, brand, owner_id, technique: 'Skate' as const });
+  const park = ['A', 'B', 'C'].flatMap((o, i) => [pair(`f${i}`, 'Fischer', o), pair(`m${i}`, i ? 'Madshus' : 'madshus ', o)]);
+  const tests = [0, 1, 2].map((i) => glide(`g${i}`, -5, { [`f${i}`]: 0, [`m${(i + 1) % 3}`]: 25 }));
+  const all = recommendAcross('brand', park, tests, 'Skate', -5)!;
+  assert.deepEqual(all.ranking.map((c) => [c.id.toLowerCase(), c.pairs, c.tests]), [['fischer', 3, 3], ['madshus', 3, 3]]);
+  assert.notEqual(all.certainty, 'unsure');
+  // The same pairs again and again say something about the pairs, not the brand
+  const same = [1, 2, 3, 4].map((i) => glide(`s${i}`, -5, { f0: 0, m0: 25 }));
+  assert.equal(recommendAcross('brand', park, same, 'Skate', -5)!.certainty, 'unsure');
+  // Pairs of one brand only cannot be compared by brand
+  assert.equal(recommendAcross('brand', park, [glide('x', -5, { f0: 0, f1: 9 })], 'Skate', -5), null);
 });

@@ -24,6 +24,6 @@ test('local records are added without replacing what the sheet has', () => {
 
   const result = addMissingRecords(sheet, local, me);
   assert.deepEqual(result.skis.map((s) => [s.id, s.model]), [['12', 'from sheet'], ['14', '']]);
-  assert.deepEqual(result.athletes.map((a) => a.name), ['Kari N.']);
+  assert.deepEqual(result.athletes.map((a) => a.name), ['Kari Nordmann']);
   assert.equal(result.skis[1].owner_id, me.athlete.id);
 });

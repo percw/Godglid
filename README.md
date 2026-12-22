@@ -11,9 +11,10 @@ GodGlid er et gratis og åpent verktøy for å teste langrennsski. Du logger gli
 ## Det du kan gjøre
 
 - **Finne dagens ski.** Appen veier testene dine etter temperatur og sier hvor sikkert svaret er.
-- **Teste glid, feste, smøring og struktur.** Du kan også teste blindt, som utslagstest eller alene. Med nulltest trekker appen fra forskjellen skiene hadde før du la på noe.
+- **Teste glid, feste, smøring og struktur.** Kjør én og én duell, trykk på vinneren og dra avstanden i cm. Du kan også teste blindt eller alene. Med nulltest trekker appen fra forskjellen skiene hadde før du la på noe.
 - **Se skikartet ditt.** Det viser beste par og struktur for hver temperatur, og hva du mangler tester på.
 - **Logge uten dekning.** Testene lagres på mobilen og sendes til arket når du er på nett igjen.
+- **Teste sammen.** Venner kan dele ett ark. Hver har sine egne ski, og appen sammenligner merker og slip på tvers av alle.
 - **Lage rennplan.** Velg sted, dag og starttid, så foreslår appen ski, struktur og smøring ut fra testene dine.
 - **Dele med laget.** Del Google-arket og send invitasjonslenken fra appen.
 
