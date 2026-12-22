@@ -1,12 +1,12 @@
 import { DEFAULT_WAX_INVENTORY } from '../../db';
 import type { Language } from './i18n';
+import { LOCAL_ATHLETE_ID, LOCAL_TESTER_ID } from './people';
 import type { WorkspaceData } from './workspaceMerge';
 
 const LOCAL_WORKSPACE_KEY = 'godglid_local_workspace_v1';
 
-export function createLocalWorkspace(lang: Language, name?: string | null): WorkspaceData {
-  const firstName = name?.trim().split(/\s+/)[0];
-  const me = firstName || (lang === 'no' ? 'Meg' : 'Me');
+export function createLocalWorkspace(lang: Language): WorkspaceData {
+  const me = lang === 'no' ? 'Meg' : 'Me';
   const teamName = lang === 'no' ? 'Min skipark' : 'My ski park';
   return {
     teamProfile: {
@@ -17,9 +17,9 @@ export function createLocalWorkspace(lang: Language, name?: string | null): Work
       raceBags: [],
     },
     athletes: [
-      { id: 'ath_primary', name: me, avatar_initials: me.slice(0, 2).toUpperCase(), team: teamName },
+      { id: LOCAL_ATHLETE_ID, name: me, avatar_initials: me.slice(0, 2).toUpperCase(), team: teamName },
     ],
-    testers: [{ id: 'tester_1', name: me, initials: me.slice(0, 2).toUpperCase() }],
+    testers: [{ id: LOCAL_TESTER_ID, name: me, initials: me.slice(0, 2).toUpperCase() }],
     skis: [],
     sessions: [],
   };

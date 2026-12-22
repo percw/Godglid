@@ -4,6 +4,7 @@ import {
   inspectSpreadsheet,
   sheetsFetch,
 } from './googleSheetsService';
+import { claimLocalWorkspace, separatePairs, type Me } from './people';
 import type { WorkspaceData } from './workspaceMerge';
 
 const DRIVE_FILES_URL = 'https://www.googleapis.com/drive/v3/files';
@@ -59,13 +60,21 @@ export async function findOrCreateSheet(
 }
 
 /** Adds records from the account-free workspace that the sheet does not have. */
-export function addMissingRecords(sheet: WorkspaceData, local: WorkspaceData): WorkspaceData {
+export function addMissingRecords(sheet: WorkspaceData, unclaimed: WorkspaceData, me: Me): WorkspaceData {
+  const sessionIds = new Set(sheet.sessions.map((s) => s.id));
+  const { local } = separatePairs(claimLocalWorkspace(unclaimed, me), sheet, {
+    ski: () => true,
+    session: (s) => !sessionIds.has(s.id),
+  });
   const union = <T extends { id: string }>(existing: T[], extra: T[]): T[] => {
     const ids = new Set(existing.map((r) => r.id));
     return [...existing, ...extra.filter((r) => !ids.has(r.id))];
   };
   return {
-    teamProfile: sheet.teamProfile,
+    teamProfile: {
+      ...sheet.teamProfile,
+      raceBags: union(sheet.teamProfile.raceBags || [], local.teamProfile.raceBags || []),
+    },
     athletes: union(sheet.athletes, local.athletes),
     testers: union(sheet.testers, local.testers),
     skis: union(sheet.skis, local.skis),

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Camera,
   MapPin,
@@ -8,7 +8,7 @@ import {
   Star,
   Check,
   Loader2,
-  GitMerge,
+  Swords,
   FlaskConical,
   Wind,
   Save,
@@ -18,26 +18,33 @@ import {
   QrCode,
   Share2,
   User,
+  X,
 } from 'lucide-react';
 import { Athlete, Ski, Tester, TestResult, TestSession } from '../types';
 import { useI18n } from '../src/lib/i18n';
 import { productPresets } from '../src/lib/productPresets';
 import { readScannedTable, unknownPairs, type ScannedTable } from '../src/lib/scannedTables';
 import { buildSheetOcrPrompt, ParsedAiSheetResult } from '../src/lib/aiBridgeService';
-import { knockoutResults, knockoutRounds } from '../src/lib/knockout';
+import { knockoutResults, setEntrants, type KnockoutState } from '../src/lib/knockout';
 import { EMPTY_SOLO, type SoloResult, type SoloTest } from '../src/lib/soloTest';
 import { loadBlindDraft, loadTestDraft, saveTestDraft } from '../src/lib/testDraft';
 import { fetchLocalWeather } from '../src/lib/weatherService';
 import { Card } from './Card';
 import { BlindTestRunner } from './BlindTestRunner';
 import { SoloTestPanel } from './SoloTestPanel';
+import { DuelMode } from './DuelMode';
+import { ScrollRuler } from './ScrollRuler';
 import { AiBridgeModal } from './AiBridgeModal';
 import { describeSki } from '../src/lib/describeSki';
+import { freePairId } from '../src/lib/people';
 
 interface SessionInputProps {
   skis: Ski[];
   athletes: Athlete[];
   testers: Tester[];
+  /** Owner of the pairs added here. */
+  myAthleteId: string;
+  myName: string;
   waxInventory: string[];
   sessions: TestSession[];
   onSaveSession: (session: TestSession) => Promise<void> | void;
@@ -52,12 +59,16 @@ interface SessionInputProps {
   presetSkiIds?: string[];
 }
 
-type InputMode = 'glide' | 'blind' | 'kick' | 'product' | 'solo' | 'bracket' | 'ocr';
+type InputMode = 'glide' | 'blind' | 'kick' | 'product' | 'solo' | 'ocr';
+
+const NO_DUELS: KnockoutState = { slots: [], winners: {}, gaps: {} };
 
 export const SessionInput: React.FC<SessionInputProps> = ({
   skis,
   athletes,
   testers,
+  myAthleteId,
+  myName,
   waxInventory,
   sessions,
   onSaveSession,
@@ -85,11 +96,15 @@ export const SessionInput: React.FC<SessionInputProps> = ({
     }));
   const [showDraftNotice, setShowDraftNotice] = useState(draftInProgress);
   const [mode, setMode] = useState<InputMode>(() =>
-    draftInProgress ? (draft.mode as InputMode) : loadBlindDraft() && !presetSkis.length ? 'blind' : 'glide'
+    draftInProgress ? (draft.mode === 'bracket' ? 'glide' : (draft.mode as InputMode)) : loadBlindDraft() && !presetSkis.length ? 'blind' : 'glide'
   );
   // On a phone the less used fields are folded away, so the test itself is close
   const [showMoreConditions, setShowMoreConditions] = useState(false);
   const moreConditionsClass = showMoreConditions ? '' : 'hidden sm:block';
+  const [showConditions, setShowConditions] = useState(false);
+  const endsWithDuels = mode === 'glide' || mode === 'product';
+  /** Set when the result is entered by hand instead of in duels. */
+  const [byHand, setByHand] = useState(false);
   const [gloveMode, setGloveMode] = useState(false);
   const [aiBridgeOpen, setAiBridgeOpen] = useState(false);
   const [lastSavedSessionId, setLastSavedSessionId] = useState<string | null>(null);
@@ -109,7 +124,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
   const [trackState, setTrackState] = useState<TestSession['track_state']>(
     draft?.trackState ?? null
   );
-  const [testerName, setTesterName] = useState(testers[0]?.name || 'Service Tech');
+  const [testerName, setTesterName] = useState(myName);
   const [notes, setNotes] = useState(draft?.notes ?? '');
   const [productCategory, setProductCategory] =
     useState<NonNullable<TestSession['product_category']>>(draft?.productCategory ?? 'Topping');
@@ -128,11 +143,8 @@ export const SessionInput: React.FC<SessionInputProps> = ({
   const [quickSkiSearch, setQuickSkiSearch] = useState('');
   const [newProductInput, setNewProductInput] = useState('');
 
-  // Knockout state (2, 4 or 8 pairs)
-  const [bracketSlots, setBracketSlots] = useState<string[]>(draft?.knockout.slots ?? ['', '', '', '']);
-  const [bracketWinners, setBracketWinners] = useState<Record<string, string>>(draft?.knockout.winners ?? {});
-  const [bracketGaps, setBracketGaps] = useState<Record<string, number>>(draft?.knockout.gaps ?? {});
-  const bracketSize = bracketSlots.length;
+  const [knockout, setKnockout] = useState<KnockoutState>(draft?.knockout ?? NO_DUELS);
+  const [dueling, setDueling] = useState(draftInProgress && !!draft.dueling && draft.knockout.slots.length > 1);
   const [ocrTables, setOcrTables] = useState<ScannedTable[]>(draft?.scanned ?? []);
   const [solo, setSolo] = useState<SoloTest>(draft?.solo?.ids ? draft.solo : EMPTY_SOLO);
 
@@ -149,20 +161,20 @@ export const SessionInput: React.FC<SessionInputProps> = ({
     notes,
     productCategory,
     results,
-    knockout: { slots: bracketSlots, winners: bracketWinners, gaps: bracketGaps },
+    knockout,
+    dueling,
     solo,
     scanned: ocrTables,
   };
   const draftJson = JSON.stringify(draftValues);
   useEffect(() => saveTestDraft(JSON.parse(draftJson)), [draftJson]);
 
-  const emptyKnockout = { slots: ['', '', '', ''], winners: {}, gaps: {} };
   const clearTest = (nextResults: TestResult[] = []) => {
     setResults(nextResults);
     setNotes('');
-    setBracketSlots(emptyKnockout.slots);
-    setBracketWinners({});
-    setBracketGaps({});
+    setKnockout(NO_DUELS);
+    setDueling(false);
+    setByHand(false);
     setSolo(EMPTY_SOLO);
     setShowDraftNotice(false);
   };
@@ -173,20 +185,21 @@ export const SessionInput: React.FC<SessionInputProps> = ({
 
   const [saving, setSaving] = useState(false);
 
+  const ownerNames = useMemo(() => new Map(athletes.map((a) => [a.id, a.name])), [athletes]);
+  /** Empty for the user's own pairs. */
+  const friendName = (ski: Ski) => (ski.owner_id === myAthleteId ? '' : ownerNames.get(ski.owner_id) ?? '');
+
   const availableSkis = useMemo(() => {
-    const q = quickSkiSearch.trim().toLowerCase();
+    const words = quickSkiSearch.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const used = new Set(results.map((r) => r.ski_id));
     return skis
       .filter((s) => s.is_active && !used.has(s.id))
       .filter((s) => {
-        if (!q) return true;
-        return (
-          s.id.toLowerCase().includes(q) ||
-          (s.nickname || '').toLowerCase().includes(q) ||
-          (s.grind || '').toLowerCase().includes(q)
-        );
-      });
-  }, [skis, results, quickSkiSearch]);
+        const text = [s.id, s.nickname, s.grind, s.brand, s.model, ownerNames.get(s.owner_id)].join(' ').toLowerCase();
+        return words.every((word) => text.includes(word));
+      })
+      .sort((a, b) => Number(b.owner_id === myAthleteId) - Number(a.owner_id === myAthleteId));
+  }, [skis, results, quickSkiSearch, ownerNames, myAthleteId]);
 
   const handlePullGpsWeather = async () => {
     setGpsLoading(true);
@@ -238,8 +251,14 @@ export const SessionInput: React.FC<SessionInputProps> = ({
   const typedSkiId = quickSkiSearch.trim().replace(/^#/, '');
   const canAddTypedSki =
     /^[\p{L}\p{N}_-]{1,40}$/u.test(typedSkiId) &&
-    !skis.some((s) => s.id.toLowerCase() === typedSkiId.toLowerCase()) &&
+    !skis.some((s) => s.owner_id === myAthleteId && s.id.toLowerCase() === typedSkiId.toLowerCase()) &&
     !results.some((r) => r.ski_id?.toLowerCase() === typedSkiId.toLowerCase());
+  // A friend may have a pair with the same number
+  const newPairId = freePairId(
+    typedSkiId,
+    athletes.find((a) => a.id === myAthleteId) ?? { id: myAthleteId, avatar_initials: myName.slice(0, 2).toUpperCase() },
+    new Set(skis.map((s) => s.id))
+  );
 
   // Pairs the ski park does not know yet; a mixed-up technique would hide them from the right ranking
   const hasNewPairs = results.some((r) => r.ski_id && !skis.some((s) => s.id === r.ski_id));
@@ -251,7 +270,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
   const addNewSkiToHeat = (id: string) => {
     addSkiToHeat({
       id,
-      owner_id: athletes[0]?.id || 'unassigned',
+      owner_id: myAthleteId,
       brand: 'Unknown',
       model: '',
       technique: newPairTechnique,
@@ -266,7 +285,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
 
   const addProductToHeat = (name: string) => {
     const trimmed = name.trim();
-    if (!trimmed) return;
+    if (!trimmed || results.some((r) => r.product_name === trimmed)) return;
     setResults((prev) => [
       ...prev,
       {
@@ -323,41 +342,46 @@ export const SessionInput: React.FC<SessionInputProps> = ({
     );
   };
 
-  const handleInitBracketSize = (size: 2 | 4 | 8) => {
-    setBracketSlots(Array.from({ length: size }, (_, i) => bracketSlots[i] || ''));
-    setBracketWinners({});
-    setBracketGaps({});
+  // Duels work for pairs and for products, by the id or name each result has
+  const entrantId = (r: TestResult) => r.ski_id || r.product_name || '';
+  const entrants = Array.from(new Set(results.map(entrantId).filter(Boolean)));
+  const canDuel = (mode === 'glide' || mode === 'product') && entrants.length > 1;
+  // Before anything is measured, a phone only needs to show which pairs are in
+  const compact = endsWithDuels && !byHand && results.every((r) => !r.diff_cm);
+  const duelsRun = Object.keys(knockout.winners).length;
+
+  const startDuels = () => {
+    // The list is sorted by result afterwards, so the order of the duels is kept while the entrants are the same
+    const sameEntrants = knockout.slots.length === entrants.length && entrants.every((id) => knockout.slots.includes(id));
+    if (!sameEntrants) {
+      const staying = knockout.slots.filter((id) => entrants.includes(id));
+      setKnockout(setEntrants(knockout, [...staying, ...entrants.filter((id) => !staying.includes(id))]));
+    }
+    setStatusMessage(null);
+    setDueling(true);
   };
 
-  const bracketState = { slots: bracketSlots, winners: bracketWinners, gaps: bracketGaps };
-  const bracketRounds = knockoutRounds(bracketState);
-  const bracketStandings = knockoutResults(bracketState);
-  const roundName = (matches: number) =>
-    matches === 1
-      ? tx('Finale', 'Final')
-      : matches === 2
-      ? tx('Semifinaler', 'Semifinals')
-      : tx('Kvartfinaler', 'Quarterfinals');
-
-  const applyBracketToResults = () => {
-    if (!bracketStandings) return;
-    setResults(
-      bracketStandings.map((r) => {
-        const ski = skis.find((s) => s.id === r.ski_id);
-        return {
-          ...r,
-          id: `br_${Date.now()}_${r.ski_id}`,
-          grind: ski?.grind,
-          structure: ski?.structure || 'None',
-          is_race_pair: r.rank === 1,
-        };
-      })
+  const changeDuels = (next: KnockoutState) => {
+    setKnockout(next);
+    const standings = knockoutResults(next);
+    if (!standings) return;
+    setResults((prev) =>
+      standings.map(({ ski_id, rank, diff_cm }) => ({
+        ...prev.find((r) => entrantId(r) === ski_id)!,
+        rank,
+        diff_cm,
+        is_race_pair: mode === 'glide' ? rank === 1 : undefined,
+      }))
     );
-    setMode('glide');
-    setStatusMessage({
-      type: 'success',
-      text: tx('Resultatet er regnet ut. Se over og lagre.', 'The result is calculated. Check it and save.'),
-    });
+  };
+
+  const closeDuels = useCallback(() => setDueling(false), []);
+
+  const describeEntrant = (id: string) => {
+    if (mode === 'product') return { title: id, detail: '' };
+    const ski = skis.find((s) => s.id === id);
+    const detail = ski ? [friendName(ski), describeSki(ski, term)].filter(Boolean).join(' · ') : '';
+    return { title: ski?.nickname || `#${id}`, detail };
   };
 
   const applySoloResult = ({ standings }: SoloResult) => {
@@ -495,6 +519,10 @@ export const SessionInput: React.FC<SessionInputProps> = ({
     });
   };
 
+  // Friends at the same place can save at the same moment, so the time alone is not enough
+  const newTestId = (kind = '') =>
+    `${date}-${location.trim().replace(/[^a-zA-Z0-9]/g, '_')}-${kind}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+
   const handleSave = async () => {
     if (results.length === 0) {
       setStatusMessage({ type: 'error', text: tx('Legg til minst ett par eller produkt før du lagrer.', 'Add at least one ski or product result before saving.') });
@@ -513,7 +541,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
             existingIds.add(r.ski_id);
             missingSkis.push({
               id: r.ski_id,
-              owner_id: athletes[0]?.id || 'unassigned',
+              owner_id: myAthleteId,
               brand: 'Unknown',
               model: '',
               technique: newPairTechnique,
@@ -531,7 +559,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
       }
 
       const session: TestSession = {
-        id: `${date}-${location.trim().replace(/[^a-zA-Z0-9]/g, '_')}-${Date.now().toString(36)}`,
+        id: newTestId(),
         date,
         location: location.trim() || tx('Ukjent sted', 'Unknown venue'),
         session_type: mode === 'product' ? 'Product' : 'Fleet',
@@ -558,7 +586,8 @@ export const SessionInput: React.FC<SessionInputProps> = ({
         mode: ocrTables.length > 0 ? 'ocr' : mode,
         results: [],
         notes: '',
-        knockout: emptyKnockout,
+        knockout: NO_DUELS,
+        dueling: false,
         solo: undefined,
       });
     } catch (err: any) {
@@ -575,11 +604,10 @@ export const SessionInput: React.FC<SessionInputProps> = ({
     setStatusMessage(null);
     try {
       const technique = chosenTechnique ?? 'Skate';
-      const stamp = Date.now();
       await onSaveScanned({
         skis: newPairs.map((id) => ({
           id,
-          owner_id: athletes[0]?.id || 'unassigned',
+          owner_id: myAthleteId,
           brand: 'Unknown',
           model: '',
           technique,
@@ -592,7 +620,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
         sessions: ocrTables.map((table, i) => {
           const { isProduct, category, results: rows } = readScannedTable(table, skis, i);
           return {
-            id: `${date}-${location.trim().replace(/[^a-zA-Z0-9]/g, '_')}-${stamp.toString(36)}-${i + 1}`,
+            id: newTestId(),
             date,
             location: location.trim() || tx('Ukjent sted', 'Unknown venue'),
             session_type: isProduct ? 'Product' : 'Fleet',
@@ -613,7 +641,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
       });
       setOcrTables([]);
       clearTest();
-      saveTestDraft({ ...draftValues, results: [], notes: '', knockout: emptyKnockout, solo: undefined, scanned: [] });
+      saveTestDraft({ ...draftValues, results: [], notes: '', knockout: NO_DUELS, solo: undefined, scanned: [] });
     } catch (err: any) {
       setStatusMessage({ type: 'error', text: err?.message || tx('Testene ble ikke lagret. Prøv igjen.', 'The tests were not saved. Try again.') });
     } finally {
@@ -627,7 +655,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
     summaryNote: string;
   }) => {
     const session: TestSession = {
-      id: `${date}-${location.trim().replace(/[^a-zA-Z0-9]/g, '_')}-blind-${Date.now().toString(36)}`,
+      id: newTestId('blind-'),
       date,
       location: location.trim() || tx('Ukjent sted', 'Unknown venue'),
       session_type: payload.sessionType,
@@ -671,9 +699,29 @@ export const SessionInput: React.FC<SessionInputProps> = ({
     { id: 'kick', label: t('logger.kickTab'), icon: Check },
     { id: 'product', label: t('logger.productTab'), icon: FlaskConical },
     { id: 'solo', label: t('logger.soloTab'), icon: User },
-    { id: 'bracket', label: t('logger.bracketTab'), icon: GitMerge },
     { id: 'ocr', label: t('logger.ocrTab'), icon: Camera },
   ];
+
+  const temperatureRuler = (label: string, value: string, set: (value: string) => void, start = -5) => (
+    <ScrollRuler
+      min={-35}
+      max={15}
+      step={0.5}
+      start={start}
+      value={value === '' || Number.isNaN(parseFloat(value)) ? null : parseFloat(value)}
+      label={label}
+      unit="°C"
+      onChange={(v) => set(String(v))}
+    />
+  );
+  const degrees = (value: string) =>
+    value === '' ? tx('ikke satt', 'not set') : `${value.replace('-', '−').replace('.', lang === 'no' ? ',' : '.')} °C`;
+  // The snow is seldom far from the air temperature
+  const snowStart = airTemp === '' ? -5 : Math.round(parseFloat(airTemp) * 2) / 2;
+  const airLabel = tx('Lufttemperatur', 'Air temperature');
+  const snowLabel = tx('Snøtemperatur', 'Snow temperature');
+
+  const placeChips = knownPlaces.slice(0, 4).filter((place) => place !== location);
 
   const techniqueChooser = (current: Ski['technique']) => (
     <div className="mb-3 flex flex-wrap items-center gap-2">
@@ -821,8 +869,25 @@ export const SessionInput: React.FC<SessionInputProps> = ({
         </div>
       )}
 
+      {/* The duels end by asking for the conditions, so on a phone the pairs come first */}
+      {endsWithDuels && !showConditions && (
+        <button
+          type="button"
+          onClick={() => setShowConditions(true)}
+          className="sm:hidden w-full min-h-12 px-4 py-2 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-white dark:bg-[#111827] flex items-center justify-between gap-3 text-sm font-semibold cursor-pointer"
+        >
+          <span>{tx('Sted og føre', 'Place and conditions')}</span>
+          <span className="truncate">
+            {[location, airTemp && degrees(airTemp)].filter(Boolean).join(', ') || tx('Kan vente', 'Can wait')}
+          </span>
+        </button>
+      )}
+
       {/* Environment & Conditions Bar */}
-      <Card title={tx('Sted og føre', 'Venue & Snow Conditions')}>
+      <Card
+        title={tx('Sted og føre', 'Venue & Snow Conditions')}
+        className={endsWithDuels && !showConditions ? 'hidden sm:block' : ''}
+      >
         <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3 text-xs">
           <div className="col-span-2">
             <label className="block font-semibold text-[#475569] dark:text-[#94A3B8] mb-1">
@@ -836,6 +901,20 @@ export const SessionInput: React.FC<SessionInputProps> = ({
               className="w-full h-10 px-3 rounded-lg bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B]"
             />
           </div>
+          {location === '' && placeChips.length > 0 && (
+            <div className="sm:hidden col-span-2 flex gap-2 overflow-x-auto no-scrollbar">
+              {placeChips.map((place) => (
+                <button
+                  key={place}
+                  type="button"
+                  onClick={() => setLocation(place)}
+                  className="h-10 px-3 shrink-0 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] text-sm font-semibold cursor-pointer"
+                >
+                  {place}
+                </button>
+              ))}
+            </div>
+          )}
           <div className="col-span-2 sm:col-span-2">
             <label className="block font-semibold text-[#475569] dark:text-[#94A3B8] mb-1">
               {tx('Dato', 'Date')}
@@ -847,8 +926,8 @@ export const SessionInput: React.FC<SessionInputProps> = ({
               className="w-full h-10 px-3 rounded-lg bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B] font-mono"
             />
           </div>
-          <div>
-            <label className="block font-semibold text-[#475569] dark:text-[#94A3B8] mb-1">
+          <div className="col-span-2 sm:col-span-1">
+            <label className="hidden sm:block font-semibold text-[#475569] dark:text-[#94A3B8] mb-1">
               {tx('Luft (°C)', 'Air (°C)')}
             </label>
             <input
@@ -856,11 +935,18 @@ export const SessionInput: React.FC<SessionInputProps> = ({
               step="0.5"
               value={airTemp}
               onChange={(e) => setAirTemp(e.target.value)}
-              className="w-full h-10 px-2.5 rounded-lg bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B] font-mono"
+              className="hidden sm:block w-full h-10 px-2.5 rounded-lg bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B] font-mono"
             />
+            <div className="sm:hidden space-y-1.5">
+              <p className="flex justify-between text-sm font-semibold">
+                <span>{airLabel}</span>
+                <span className="tabular-nums">{degrees(airTemp)}</span>
+              </p>
+              {temperatureRuler(airLabel, airTemp, setAirTemp)}
+            </div>
           </div>
-          <div>
-            <label className="block font-semibold text-[#475569] dark:text-[#94A3B8] mb-1">
+          <div className="col-span-2 sm:col-span-1">
+            <label className="hidden sm:block font-semibold text-[#475569] dark:text-[#94A3B8] mb-1">
               {tx('Snø (°C)', 'Snow (°C)')}
             </label>
             <input
@@ -868,8 +954,15 @@ export const SessionInput: React.FC<SessionInputProps> = ({
               step="0.5"
               value={snowTemp}
               onChange={(e) => setSnowTemp(e.target.value)}
-              className="w-full h-10 px-2.5 rounded-lg bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B] font-mono"
+              className="hidden sm:block w-full h-10 px-2.5 rounded-lg bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B] font-mono"
             />
+            <div className="sm:hidden space-y-1.5">
+              <p className="flex justify-between text-sm font-semibold">
+                <span>{snowLabel}</span>
+                <span className="tabular-nums">{degrees(snowTemp)}</span>
+              </p>
+              {temperatureRuler(snowLabel, snowTemp, setSnowTemp, snowStart)}
+            </div>
           </div>
           <button
             type="button"
@@ -1119,158 +1212,6 @@ export const SessionInput: React.FC<SessionInputProps> = ({
         />
       )}
 
-      {/* KNOCKOUT BRACKET PANEL */}
-      {mode === 'bracket' && (
-        <Card
-          title={tx('Utslagstest', 'Head-to-Head Knockout Bracket')}
-          subtitle={tx('Velg 2, 4 eller 8 par og trykk på vinneren i hvert drag', 'Pick 2, 4 or 8 pairs and tap the winner of each run')}
-          action={
-            <div className="flex items-center gap-1.5">
-              {([2, 4, 8] as const).map((sz) => (
-                <button
-                  key={sz}
-                  type="button"
-                  onClick={() => handleInitBracketSize(sz)}
-                  className={`h-8 px-3 rounded-md text-xs font-mono font-bold border cursor-pointer ${
-                    bracketSize === sz
-                      ? 'bg-[#0066FF] text-white border-transparent'
-                      : 'border-[#E2E8F0] dark:border-[#1E293B]'
-                  }`}
-                >
-                  {sz} {tx('par', 'pairs')}
-                </button>
-              ))}
-            </div>
-          }
-        >
-          <div className="space-y-6">
-            {/* Seed Selectors */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              {bracketSlots.map((slotId, i) => (
-                <div key={i}>
-                  <label className="block text-[11px] font-mono text-[#475569] dark:text-[#94A3B8] mb-1">
-                    {tx('Par', 'Pair')} {i + 1}
-                  </label>
-                  <select
-                    value={slotId}
-                    onChange={(e) => {
-                      const next = [...bracketSlots];
-                      next[i] = e.target.value;
-                      setBracketSlots(next);
-                    }}
-                    className="w-full h-10 px-2.5 rounded-lg bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B] text-xs font-mono"
-                  >
-                    <option value="">{tx('Velg par ...', 'Select pair...')}</option>
-                    {skis.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        #{s.id} {s.grind ? `(${s.grind})` : ''}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              ))}
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              {bracketRounds.map((round, roundIdx) => (
-                <div key={roundIdx} className="space-y-3">
-                  <p className="text-sm font-bold">{roundName(round.length)}</p>
-                  {round.map((m) => (
-                    <div
-                      key={m.id}
-                      className="p-3 rounded-xl bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B] space-y-2"
-                    >
-                      {[m.a, m.b].map((id, idx) => (
-                        <button
-                          key={idx}
-                          type="button"
-                          disabled={!m.a || !m.b}
-                          aria-pressed={!!id && m.winner === id}
-                          onClick={() => setBracketWinners((prev) => ({ ...prev, [m.id]: id }))}
-                          className={`w-full h-12 px-3 rounded-lg text-left text-sm font-bold border transition-colors cursor-pointer disabled:cursor-default disabled:opacity-60 ${
-                            id && m.winner === id
-                              ? 'bg-[#059669] text-white border-transparent'
-                              : 'bg-white dark:bg-[#111827] border-[#E2E8F0] dark:border-[#1E293B]'
-                          }`}
-                        >
-                          {id
-                            ? `#${id}`
-                            : roundIdx === 0
-                            ? tx('Ledig plass', 'Empty slot')
-                            : tx('Venter på forrige runde', 'Waiting for the previous round')}
-                        </button>
-                      ))}
-                      {m.winner && (
-                        <label className="flex items-center justify-between gap-2 text-sm">
-                          {tx('Vant med', 'Won by')}
-                          <span className="inline-flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              aria-label={tx('5 cm mindre', '5 cm less')}
-                              onClick={() =>
-                                setBracketGaps((prev) => ({ ...prev, [m.id]: Math.max(0, m.gapCm - 5) }))
-                              }
-                              className="h-11 w-11 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] inline-flex items-center justify-center cursor-pointer"
-                            >
-                              <Minus size={16} />
-                            </button>
-                            <input
-                              type="number"
-                              inputMode="numeric"
-                              min={0}
-                              value={m.gapCm || ''}
-                              placeholder="0"
-                              onChange={(e) =>
-                                setBracketGaps((prev) => ({
-                                  ...prev,
-                                  [m.id]: Math.max(0, Number(e.target.value) || 0),
-                                }))
-                              }
-                              className="h-11 w-16 text-center rounded-lg bg-white dark:bg-[#111827] border border-[#E2E8F0] dark:border-[#1E293B] font-bold tabular-nums"
-                            />
-                            <button
-                              type="button"
-                              aria-label={tx('5 cm mer', '5 cm more')}
-                              onClick={() => setBracketGaps((prev) => ({ ...prev, [m.id]: m.gapCm + 5 }))}
-                              className="h-11 w-11 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] inline-flex items-center justify-center cursor-pointer"
-                            >
-                              <Plus size={16} />
-                            </button>
-                            cm
-                          </span>
-                        </label>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              ))}
-            </div>
-
-            {bracketStandings && (
-              <ol className="text-sm divide-y divide-[#E2E8F0] dark:divide-[#1E293B]">
-                {bracketStandings.map((r) => (
-                  <li key={r.ski_id} className="py-2 flex justify-between font-semibold tabular-nums">
-                    <span>
-                      {r.rank}. #{r.ski_id}
-                    </span>
-                    <span>{r.rank === 1 ? tx('Vinner', 'Winner') : `+${r.diff_cm} cm`}</span>
-                  </li>
-                ))}
-              </ol>
-            )}
-
-            <button
-              type="button"
-              onClick={applyBracketToResults}
-              disabled={!bracketStandings}
-              className="h-12 px-5 rounded-xl bg-[#0066FF] hover:bg-[#0052CC] text-white text-sm font-bold cursor-pointer disabled:opacity-40 disabled:cursor-default"
-            >
-              {tx('Bruk som testresultat', 'Use as test results')}
-            </button>
-          </div>
-        </Card>
-      )}
-
       {/* GLIDE / KICK / PRODUCT LIVE HEAT ENTRY */}
       {(mode === 'glide' || mode === 'kick' || mode === 'product') && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -1351,21 +1292,21 @@ export const SessionInput: React.FC<SessionInputProps> = ({
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' && canAddTypedSki) {
                         e.preventDefault();
-                        addNewSkiToHeat(typedSkiId);
+                        addNewSkiToHeat(newPairId);
                       }
                     }}
-                    placeholder={tx('Skinummer eller slip ...', 'Ski number or grind ...')}
+                    placeholder={tx('Nummer, merke, slip eller navn ...', 'Number, brand, grind or name ...')}
                     className="w-full h-10 px-3 rounded-lg bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B] text-xs"
                   />
-                  {canAddTypedSki && (
+                  {canAddTypedSki && (/\d/.test(typedSkiId) || availableSkis.length === 0) && (
                     <button
                       type="button"
-                      onClick={() => addNewSkiToHeat(typedSkiId)}
+                      onClick={() => addNewSkiToHeat(newPairId)}
                       className={`w-full px-3 rounded-lg bg-[#0066FF] hover:bg-[#0052CC] text-white text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer ${
                         gloveMode ? 'h-13' : 'h-11'
                       }`}
                     >
-                      <Plus size={15} /> {tx('Legg til par', 'Add pair')} #{typedSkiId}
+                      <Plus size={15} /> {tx('Nytt par', 'New pair')} #{newPairId}
                     </button>
                   )}
                   <div className="grid grid-cols-2 gap-2 max-h-80 overflow-y-auto">
@@ -1384,6 +1325,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
                         <div className="text-[11px] font-mono text-[#475569] dark:text-[#94A3B8] truncate">
                           {describeSki(ski, term)}
                         </div>
+                        {friendName(ski) && <div className="text-xs font-semibold truncate">{friendName(ski)}</div>}
                       </button>
                     ))}
                   </div>
@@ -1405,6 +1347,8 @@ export const SessionInput: React.FC<SessionInputProps> = ({
               subtitle={
                 mode === 'kick'
                   ? tx('Gi feste og glid karakter fra 1 til 10', 'Score kick and glide from 1 to 10')
+                  : compact
+                  ? tx('Velg parene og start duellene', 'Choose the pairs and start the duels')
                   : tx('Still avstanden bak vinneren, eller flytt med pilene', 'Set the gap behind the winner, or move with the arrows')
               }
             >
@@ -1414,7 +1358,38 @@ export const SessionInput: React.FC<SessionInputProps> = ({
                   {tx('Legg til ski eller produkter for å starte testen.', 'Add skis or products to start the test.')}
                 </div>
               ) : (
-                <div className="space-y-2.5">
+                <>
+                {compact && (
+                  <div className="sm:hidden space-y-3">
+                    <ul className="flex flex-wrap gap-2">
+                      {results.map((r) => {
+                        const { title } = describeEntrant(entrantId(r));
+                        return (
+                          <li key={r.id}>
+                            <button
+                              type="button"
+                              onClick={() => removeResult(r.id)}
+                              aria-label={tx(`Ta ut ${title}`, `Remove ${title}`)}
+                              className="h-11 pl-4 pr-3 rounded-xl bg-[#0E1726] dark:bg-[#F1F5F9] text-white dark:text-[#0E1726] font-bold inline-flex items-center gap-2 cursor-pointer"
+                            >
+                              {title} <X size={16} />
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                    {results.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => setByHand(true)}
+                        className="h-11 text-sm font-bold text-[#0066FF] dark:text-[#00D2FF] cursor-pointer"
+                      >
+                        {tx('Før resultatet uten dueller', 'Enter the result without duels')}
+                      </button>
+                    )}
+                  </div>
+                )}
+                <div className={`space-y-2.5 ${compact ? 'hidden sm:block' : ''}`}>
                   {results.map((r, idx) => (
                     <div
                       key={r.id}
@@ -1606,10 +1581,11 @@ export const SessionInput: React.FC<SessionInputProps> = ({
                     </div>
                   ))}
                 </div>
+                </>
               )}
 
               {/* Notes + Save Bar */}
-              <div className="mt-5 pt-4 border-t border-[#E2E8F0] dark:border-[#1E293B] space-y-3">
+              <div className={`${compact ? 'hidden sm:block' : ''} mt-5 pt-4 border-t border-[#E2E8F0] dark:border-[#1E293B] space-y-3`}>
                 <textarea
                   rows={2}
                   value={notes}
@@ -1664,6 +1640,89 @@ export const SessionInput: React.FC<SessionInputProps> = ({
             </Card>
           </div>
         </div>
+      )}
+
+      {canDuel && (
+        <div className={compact ? 'sticky z-20 bottom-[calc(5rem+env(safe-area-inset-bottom))] lg:bottom-6' : ''}>
+          <button
+            type="button"
+            onClick={startDuels}
+            className={`w-full h-14 px-5 rounded-2xl text-lg font-bold inline-flex items-center justify-center gap-2.5 cursor-pointer ${
+              compact
+                ? 'bg-[#0066FF] hover:bg-[#0052CC] text-white shadow-lg'
+                : 'border border-[#0066FF] text-[#0066FF] dark:border-[#00D2FF] dark:text-[#00D2FF]'
+            }`}
+          >
+            <Swords size={20} />
+            {duelsRun === 0
+              ? tx(`Start duellene med ${entrants.length}`, `Start the duels with ${entrants.length}`)
+              : tx('Åpne duellene igjen', 'Open the duels again')}
+          </button>
+        </div>
+      )}
+
+      {dueling && (
+        <DuelMode
+          state={knockout}
+          describe={describeEntrant}
+          onChange={changeDuels}
+          onClose={closeDuels}
+          onSave={handleSave}
+          saving={saving}
+          error={statusMessage?.type === 'error' ? statusMessage.text : undefined}
+          conditions={
+            <div className="space-y-4 pb-1">
+              {(
+                [
+                  [airLabel, airTemp, setAirTemp],
+                  [snowLabel, snowTemp, setSnowTemp],
+                ] as const
+              ).map(([label, value, set]) => (
+                <div key={label} className="space-y-1.5">
+                  <p className="flex justify-between font-bold">
+                    <span>{label}</span>
+                    <span className="tabular-nums">{degrees(value)}</span>
+                  </p>
+                  {temperatureRuler(label, value, set, set === setSnowTemp ? snowStart : -5)}
+                </div>
+              ))}
+              {airTemp === '' && (
+                <button
+                  type="button"
+                  onClick={handlePullGpsWeather}
+                  disabled={gpsLoading}
+                  className="w-full h-12 rounded-xl border border-[#CBD5E1] dark:border-[#334155] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  {gpsLoading ? <Loader2 size={18} className="animate-spin" /> : <MapPin size={18} />}
+                  {tx('Hent lufttemperaturen her', 'Get the air temperature here')}
+                </button>
+              )}
+              <label className="block space-y-1.5">
+                <span className="block font-bold">{tx('Sted', 'Place')}</span>
+                <input
+                  type="text"
+                  value={location}
+                  onChange={(e) => setLocation(e.target.value)}
+                  className="w-full h-12 px-3 rounded-xl bg-white dark:bg-[#111827] border border-[#CBD5E1] dark:border-[#334155] text-base"
+                />
+              </label>
+              {location === '' && placeChips.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {placeChips.map((place) => (
+                    <button
+                      key={place}
+                      type="button"
+                      onClick={() => setLocation(place)}
+                      className="h-11 px-4 rounded-xl border border-[#CBD5E1] dark:border-[#334155] font-semibold cursor-pointer"
+                    >
+                      {place}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          }
+        />
       )}
 
       {aiBridgeOpen && (

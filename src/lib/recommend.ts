@@ -192,3 +192,49 @@ export function suggestNextTest(
   }
   return null;
 }
+
+export interface GroupCandidate extends Candidate {
+  /** Different pairs behind the result. */
+  pairs: number;
+}
+
+const isNamed = (value?: string) => !!value?.trim() && !['Unknown', 'None', 'X'].includes(value.trim());
+
+/** Compares brands or grinds across everyone's pairs, from the tests where they met. */
+export function recommendAcross(
+  by: 'brand' | 'grind',
+  skis: Ski[],
+  sessions: TestSession[],
+  technique: Ski['technique'],
+  temp: number
+): { ranking: GroupCandidate[]; certainty: Certainty; lead: number } | null {
+  const byId = new Map(skis.filter((s) => s.technique === technique).map((s) => [s.id, s]));
+  // The same grind can be written with different capitals by different people
+  const names = new Map<string, string>();
+  const keyOf = (r: TestResult) => {
+    const ski = r.ski_id ? byId.get(r.ski_id) : undefined;
+    // The grind as it was on the day of the test
+    const name = ski && (by === 'brand' ? ski.brand : isNamed(r.grind) ? r.grind : ski.grind)?.trim();
+    if (!name || !isNamed(name)) return undefined;
+    const key = name.toLowerCase();
+    if (!names.has(key)) names.set(key, name);
+    return key;
+  };
+  const tests = sessions.filter(isGlide);
+  const rec = rank(tests, temp, keyOf, (r) => -(r.diff_cm || 0), 10);
+  if (!rec) return null;
+
+  const pairs = new Map<string, Set<string>>();
+  for (const s of tests) {
+    // A test between pairs of one brand says nothing about brands
+    if (new Set(s.results.map(keyOf).filter(Boolean)).size < 2) continue;
+    for (const r of s.results) {
+      const key = keyOf(r);
+      if (key) pairs.set(key, (pairs.get(key) ?? new Set()).add(r.ski_id!));
+    }
+  }
+  const ranking = rec.ranking.map((c) => ({ ...c, id: names.get(c.id)!, pairs: pairs.get(c.id)?.size ?? 0 }));
+  // One fast pair is not a fast brand
+  const fewPairs = ranking.slice(0, 2).some((c) => c.pairs < 3);
+  return { ranking, lead: rec.lead, certainty: fewPairs ? 'unsure' : rec.certainty };
+}

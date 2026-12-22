@@ -10,6 +10,7 @@ interface FilterBarProps {
   athletes: Athlete[];
   selectedAthleteId: string;
   onAthleteChange: (id: string) => void;
+  myAthleteId?: string;
 }
 
 export const FilterBar: React.FC<FilterBarProps> = ({
@@ -19,6 +20,7 @@ export const FilterBar: React.FC<FilterBarProps> = ({
   athletes,
   selectedAthleteId,
   onAthleteChange,
+  myAthleteId,
 }) => {
   const { tx } = useI18n();
   return (
@@ -32,9 +34,14 @@ export const FilterBar: React.FC<FilterBarProps> = ({
           className="bg-transparent text-xs font-semibold text-[#0E1726] dark:text-[#F1F5F9] focus:outline-none cursor-pointer"
         >
           <option value="ALL" className="bg-white dark:bg-[#111827]">
-            {tx('Alle utøvere', 'All Athletes')}
+            {tx('Alles ski', "Everyone's skis")}
           </option>
-          {athletes.map((a) => (
+          {myAthleteId && athletes.some((a) => a.id === myAthleteId) && (
+            <option value={myAthleteId} className="bg-white dark:bg-[#111827]">
+              {tx('Mine ski', 'My skis')}
+            </option>
+          )}
+          {athletes.filter((a) => a.id !== myAthleteId).map((a) => (
             <option key={a.id} value={a.id} className="bg-white dark:bg-[#111827]">
               {a.name}
             </option>

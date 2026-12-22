@@ -28,6 +28,7 @@ import { GoogleProblemText } from './GoogleProblemText';
 import { pickSpreadsheet } from '../src/lib/drivePicker';
 import type { WorkspaceData } from '../src/lib/workspaceMerge';
 import { useI18n } from '../src/lib/i18n';
+import { claimLocalWorkspace, describeMe } from '../src/lib/people';
 import { INITIAL_SESSIONS, INITIAL_SKIS } from '../db';
 
 interface GoogleSheetsSetupProps {
@@ -77,17 +78,11 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
     ? localWorkspace.sessions.length + localWorkspace.skis.length
     : 0;
   const [includeLocalData, setIncludeLocalData] = useState(localRecordCount > 0);
-  const ownTester = {
-    id: 'tester_1',
-    name: user.displayName || tx('Tester 1', 'Tester 1'),
-    initials: (user.displayName || 'T1').slice(0, 2).toUpperCase(),
-  };
+  const me = describeMe(user.uid, user.displayName, tx('Meg', 'Me'));
 
   // Option A: Create New Sheet
   const [teamName, setTeamName] = useState('');
-  const [firstAthlete, setFirstAthlete] = useState(
-    user.displayName?.split(' ')[0] || tx('Utøver 1', 'Athlete 1')
-  );
+  const [firstAthlete, setFirstAthlete] = useState(me.athlete.name);
   const [includeSampleData, setIncludeSampleData] = useState(false);
   const [confirmCreateOpen, setConfirmCreateOpen] = useState(false);
 
@@ -105,6 +100,9 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
   const [showForms, setShowForms] = useState(false);
   const onlyRetry =
     !showForms && !invitedSheetId && Boolean(onRetryAutoSetup) && setupError?.fix !== 'choose';
+
+  /** An invited friend needs one button, not a choice between ways to set up. */
+  const onlyJoin = !showForms && Boolean(invitedSheetId) && !inspected;
 
   const ensureToken = async (): Promise<string | null> => {
     if (accessToken && !needsReauth) return accessToken;
@@ -134,7 +132,11 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
       const token = await ensureToken();
       if (!token) return;
       const picked = await pickSpreadsheet(token, { locale: lang, fileId });
-      if (picked) setInspected(await inspectSpreadsheet(token, picked.id));
+      if (!picked) return;
+      const sheet = await inspectSpreadsheet(token, picked.id);
+      // Choosing the sheet was the decision, so a ready sheet opens at once
+      if (sheet.isInitialized) onConnectedSheet({ spreadsheetId: sheet.spreadsheetId, title: sheet.title });
+      else setInspected(sheet);
     } catch (err) {
       reportError(err);
     } finally {
@@ -182,31 +184,23 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
 
       const cleanTeam = teamName.trim() || tx('Skilaget', 'Ski team');
       const athleteName = firstAthlete.trim() || tx('Utøver 1', 'Athlete 1');
-      const primaryAthleteId = 'ath_primary';
-      const athletes = [
-        {
-          id: primaryAthleteId,
-          name: athleteName,
-          avatar_initials: athleteName.slice(0, 2).toUpperCase(),
-          team: cleanTeam,
-        },
-      ];
+      const athletes = [{ ...me.athlete, name: athleteName, team: cleanTeam }];
 
-      const moveLocal = includeLocalData && localWorkspace !== null;
+      const moved = includeLocalData && localWorkspace ? claimLocalWorkspace(localWorkspace, me) : null;
       const info = await createGodGlidSpreadsheet(token, {
         teamName: cleanTeam,
-        athletes: moveLocal ? localWorkspace.athletes : athletes,
-        testers: moveLocal ? localWorkspace.testers : [ownTester],
-        teamProfile: moveLocal ? localWorkspace.teamProfile : undefined,
-        skis: moveLocal
-          ? localWorkspace.skis
+        athletes: moved ? moved.athletes : athletes,
+        testers: moved ? moved.testers : [me.tester],
+        teamProfile: moved ? moved.teamProfile : undefined,
+        skis: moved
+          ? moved.skis
           : includeSampleData
-          ? INITIAL_SKIS.map((s) => ({ ...s, owner_id: primaryAthleteId }))
+          ? INITIAL_SKIS.map((s) => ({ ...s, owner_id: me.athlete.id }))
           : [],
-        sessions: moveLocal ? localWorkspace.sessions : includeSampleData ? INITIAL_SESSIONS : [],
+        sessions: moved ? moved.sessions : includeSampleData ? INITIAL_SESSIONS : [],
       });
 
-      if (moveLocal) onLocalWorkspaceMoved();
+      if (moved) onLocalWorkspaceMoved();
       onConnectedSheet({ spreadsheetId: info.spreadsheetId, title: info.title });
     } catch (err) {
       reportError(err);
@@ -228,14 +222,9 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
       await initializeGodGlidTabs(token, inspected.spreadsheetId, inspected.missingTabs, {
         teamName: inspected.title,
         athletes: [
-          {
-            id: 'ath_primary',
-            name: athleteName,
-            avatar_initials: athleteName.slice(0, 2).toUpperCase(),
-            team: inspected.title,
-          },
+          { ...me.athlete, name: athleteName, team: inspected.title },
         ],
-        testers: [ownTester],
+        testers: [me.tester],
         skis: [],
         sessions: [],
       });
@@ -257,7 +246,9 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
             <Logo size={36} />
             <div>
               <h1 className="font-display text-lg font-extrabold tracking-tight">
-                {tx('Koble til ditt eget Google-ark', 'Connect Your Own Google Sheet')}
+                {onlyJoin
+                  ? tx('Bli med i felles testark', 'Join the shared test sheet')
+                  : tx('Koble til ditt eget Google-ark', 'Connect Your Own Google Sheet')}
               </h1>
               <p className="text-xs text-[#475569] dark:text-[#94A3B8]">
                 {user.email || user.displayName} · {tx('Dataene ligger i arket ditt', 'Your data stays in your sheet')}
@@ -327,7 +318,7 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
         )}
 
         {/* Mode Switch */}
-        <div className={onlyRetry ? 'hidden' : 'px-6 pt-5'}>
+        <div className={onlyRetry || onlyJoin ? 'hidden' : 'px-6 pt-5'}>
           <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B]">
             <button
               type="button"
@@ -396,13 +387,15 @@ export const GoogleSheetsSetup: React.FC<GoogleSheetsSetupProps> = ({
             </div>
           )}
 
-          {onlyRetry ? (
+          {onlyRetry || onlyJoin ? (
             <button
               type="button"
               onClick={() => setShowForms(true)}
               className="w-full h-11 px-4 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] text-sm font-semibold cursor-pointer"
             >
-              {tx('Lag eller velg arket selv', 'Create or choose the sheet yourself')}
+              {onlyJoin
+                ? tx('Bruk et annet ark', 'Use another sheet')
+                : tx('Lag eller velg arket selv', 'Create or choose the sheet yourself')}
             </button>
           ) : tab === 'create' ? (
             <div className="space-y-4">

@@ -16,6 +16,7 @@ import { Card } from './Card';
 import type { RacePlanRequest } from '../src/lib/racePlan';
 import { TodayPanel } from './TodayPanel';
 import { SkiMap } from './SkiMap';
+import { GroupRanking } from './GroupRanking';
 import { computeFleetAuthority, computeKickRanking, isGlideSession } from '../src/lib/analyticsEngine';
 import { useI18n } from '../src/lib/i18n';
 import { describeSki } from '../src/lib/describeSki';
@@ -26,6 +27,9 @@ const ThermalCharts = lazy(() => import('./ThermalCharts'));
 interface DashboardProps {
   skis: Ski[];
   sessions: TestSession[];
+  /** Everyone's, when the page shows one person. */
+  allSkis: Ski[];
+  allSessions: TestSession[];
   onSelectSki: (id: string) => void;
   onSelectSession: (id: string) => void;
   onOpenRaceLab: () => void;
@@ -39,6 +43,8 @@ type DashTab = 'authority' | 'kick' | 'thermal' | 'venues' | 'path' | 'coverage'
 export const Dashboard: React.FC<DashboardProps> = ({
   skis,
   sessions,
+  allSkis,
+  allSessions,
   onSelectSki,
   onSelectSession,
   onOpenRaceLab,
@@ -261,6 +267,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
     <div className="space-y-6">
       <TodayPanel skis={skis} sessions={sessions} onSelectSki={onSelectSki} onStartTest={onOpenNewTest} onPlanRace={onPlanRace} />
       <SkiMap skis={skis} sessions={sessions} onSelectSki={onSelectSki} />
+      <GroupRanking skis={allSkis} sessions={allSessions} />
 
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2">
         <div>
@@ -353,7 +360,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
           <div className="mt-2 flex items-baseline justify-between gap-2">
             <span className="font-mono text-2xl font-bold tabular-nums">
               {thermalStats.min !== null
-                ? `${thermalStats.min}°..${thermalStats.max! > 0 ? '+' : ''}${thermalStats.max}°`
+                ? [...new Set([thermalStats.min, thermalStats.max!])].map((t) => `${t > 0 ? '+' : ''}${t}°`).join(' .. ')
                 : '—'}
             </span>
           </div>
