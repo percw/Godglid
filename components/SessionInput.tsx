@@ -22,6 +22,7 @@ import {
 import { Athlete, Ski, Tester, TestResult, TestSession } from '../types';
 import { useI18n } from '../src/lib/i18n';
 import { productPresets } from '../src/lib/productPresets';
+import { readScannedTable, unknownPairs, type ScannedTable } from '../src/lib/scannedTables';
 import { buildSheetOcrPrompt, ParsedAiSheetResult } from '../src/lib/aiBridgeService';
 import { knockoutResults, knockoutRounds } from '../src/lib/knockout';
 import { EMPTY_SOLO, type SoloResult, type SoloTest } from '../src/lib/soloTest';
@@ -40,6 +41,8 @@ interface SessionInputProps {
   waxInventory: string[];
   sessions: TestSession[];
   onSaveSession: (session: TestSession) => Promise<void> | void;
+  /** Saves every table from a photo as its own test. */
+  onSaveScanned: (payload: { skis: Ski[]; sessions: TestSession[] }) => Promise<void> | void;
   onAddSkis?: (newSkis: Ski[]) => Promise<void> | void;
   onOpenQrScan?: (onScanned: (skiId: string) => void) => void;
   onShareSessionToCommunity?: (sessionId: string) => void;
@@ -51,17 +54,6 @@ interface SessionInputProps {
 
 type InputMode = 'glide' | 'blind' | 'kick' | 'product' | 'solo' | 'bracket' | 'ocr';
 
-interface OcrTable {
-  category: string;
-  rows: Array<{
-    rank: number;
-    ski_id?: string;
-    bib?: string;
-    product_name?: string;
-    diff_cm: number;
-  }>;
-}
-
 export const SessionInput: React.FC<SessionInputProps> = ({
   skis,
   athletes,
@@ -69,6 +61,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
   waxInventory,
   sessions,
   onSaveSession,
+  onSaveScanned,
   onAddSkis,
   onOpenQrScan,
   onShareSessionToCommunity,
@@ -77,7 +70,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
 }) => {
   const { lang, t, tx, term } = useI18n();
   const [draft] = useState(loadTestDraft);
-  const draftInProgress = !!draft && (draft.results.length > 0 || draft.knockout.slots.some(Boolean) || !!draft.solo?.ids?.length);
+  const draftInProgress = !!draft && (draft.results.length > 0 || draft.knockout.slots.some(Boolean) || !!draft.solo?.ids?.length || !!draft.scanned?.length);
   const presetSkis = (presetSkiIds || [])
     .map((id) => skis.find((s) => s.id === id))
     .filter((s): s is Ski => !!s);
@@ -140,6 +133,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
   const [bracketWinners, setBracketWinners] = useState<Record<string, string>>(draft?.knockout.winners ?? {});
   const [bracketGaps, setBracketGaps] = useState<Record<string, number>>(draft?.knockout.gaps ?? {});
   const bracketSize = bracketSlots.length;
+  const [ocrTables, setOcrTables] = useState<ScannedTable[]>(draft?.scanned ?? []);
   const [solo, setSolo] = useState<SoloTest>(draft?.solo?.ids ? draft.solo : EMPTY_SOLO);
 
   const draftValues = {
@@ -157,6 +151,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
     results,
     knockout: { slots: bracketSlots, winners: bracketWinners, gaps: bracketGaps },
     solo,
+    scanned: ocrTables,
   };
   const draftJson = JSON.stringify(draftValues);
   useEffect(() => saveTestDraft(JSON.parse(draftJson)), [draftJson]);
@@ -175,7 +170,6 @@ export const SessionInput: React.FC<SessionInputProps> = ({
   // Server AI OCR State
   const [ocrType, setOcrType] = useState<'Glide' | 'Product'>('Glide');
   const [ocrLoading, setOcrLoading] = useState(false);
-  const [ocrTables, setOcrTables] = useState<OcrTable[]>([]);
 
   const [saving, setSaving] = useState(false);
 
@@ -469,7 +463,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
           setHumidity(String(payload.header.humidity));
       }
 
-      const tables: OcrTable[] = Array.isArray(payload.tables) ? payload.tables : [];
+      const tables: ScannedTable[] = Array.isArray(payload.tables) ? payload.tables : [];
       setOcrTables(tables);
       setStatusMessage({
         type: 'success',
@@ -486,34 +480,12 @@ export const SessionInput: React.FC<SessionInputProps> = ({
     }
   };
 
-  const importOcrTable = (table: OcrTable) => {
-    const isProd = ocrType === 'Product' || table.rows.some((r) => r.product_name && !r.ski_id);
-    const parsedResults: TestResult[] = table.rows
-      .sort((a, b) => a.rank - b.rank)
-      .map((row, idx) => {
-        const ski = row.ski_id ? skis.find((s) => s.id === String(row.ski_id)) : undefined;
-        return {
-          id: `ocr_${Date.now()}_${idx}`,
-          ski_id: row.ski_id ? String(row.ski_id) : undefined,
-          bib: row.bib ? String(row.bib) : undefined,
-          product_name: row.product_name || undefined,
-          rank: row.rank || idx + 1,
-          diff_cm: Number.isFinite(row.diff_cm) ? row.diff_cm : 0,
-          grind: ski?.grind,
-          is_race_pair: (row.rank || idx + 1) === 1,
-        };
-      });
-
+  const importOcrTable = (table: ScannedTable) => {
+    const { isProduct, category, results: parsedResults } = readScannedTable(table, skis);
     setResults(parsedResults);
-    if (isProd) {
-      setMode('product');
-      const cat = table.category.toLowerCase();
-      if (cat.includes('paraffin')) setProductCategory('Paraffin');
-      else if (cat.includes('struct')) setProductCategory('Structure');
-      else if (cat.includes('top')) setProductCategory('Topping');
-    } else {
-      setMode('glide');
-    }
+    setOcrTables((prev) => prev.filter((t) => t !== table));
+    if (isProduct) setProductCategory(category);
+    setMode(isProduct ? 'product' : 'glide');
     setStatusMessage({
       type: 'success',
       text: tx(
@@ -581,9 +553,69 @@ export const SessionInput: React.FC<SessionInputProps> = ({
       setLastSavedSessionId(session.id);
       clearTest();
       // Saving can leave this page before the state above is stored
-      saveTestDraft({ ...draftValues, results: [], notes: '', knockout: emptyKnockout, solo: undefined });
+      saveTestDraft({
+        ...draftValues,
+        mode: ocrTables.length > 0 ? 'ocr' : mode,
+        results: [],
+        notes: '',
+        knockout: emptyKnockout,
+        solo: undefined,
+      });
     } catch (err: any) {
       setStatusMessage({ type: 'error', text: err?.message || tx('Testen ble ikke lagret. Prøv igjen.', 'The test was not saved. Try again.') });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const newPairs = unknownPairs(ocrTables, skis);
+
+  const saveAllTables = async () => {
+    setSaving(true);
+    setStatusMessage(null);
+    try {
+      const technique = chosenTechnique ?? 'Skate';
+      const stamp = Date.now();
+      await onSaveScanned({
+        skis: newPairs.map((id) => ({
+          id,
+          owner_id: athletes[0]?.id || 'unassigned',
+          brand: 'Unknown',
+          model: '',
+          technique,
+          construction: 'Universal',
+          grind: '',
+          structure: 'None',
+          is_active: true,
+          created_at: new Date().toISOString(),
+        })),
+        sessions: ocrTables.map((table, i) => {
+          const { isProduct, category, results: rows } = readScannedTable(table, skis, i);
+          return {
+            id: `${date}-${location.trim().replace(/[^a-zA-Z0-9]/g, '_')}-${stamp.toString(36)}-${i + 1}`,
+            date,
+            location: location.trim() || tx('Ukjent sted', 'Unknown venue'),
+            session_type: isProduct ? 'Product' : 'Fleet',
+            product_category: isProduct ? category : undefined,
+            test_mode: isProduct ? 'Chemistry' : 'Hardware',
+            protocol: 'Glide',
+            tester_name: testerName,
+            air_temp: airTemp !== '' ? parseFloat(airTemp) : null,
+            snow_temp: snowTemp !== '' ? parseFloat(snowTemp) : null,
+            humidity: humidity !== '' ? parseFloat(humidity) : null,
+            snow_type: snowType,
+            grain_shape: grainShape,
+            track_state: trackState,
+            notes: [table.category, notes.trim()].filter(Boolean).join('\n'),
+            results: rows,
+          };
+        }),
+      });
+      setOcrTables([]);
+      clearTest();
+      saveTestDraft({ ...draftValues, results: [], notes: '', knockout: emptyKnockout, solo: undefined, scanned: [] });
+    } catch (err: any) {
+      setStatusMessage({ type: 'error', text: err?.message || tx('Testene ble ikke lagret. Prøv igjen.', 'The tests were not saved. Try again.') });
     } finally {
       setSaving(false);
     }
@@ -642,6 +674,27 @@ export const SessionInput: React.FC<SessionInputProps> = ({
     { id: 'bracket', label: t('logger.bracketTab'), icon: GitMerge },
     { id: 'ocr', label: t('logger.ocrTab'), icon: Camera },
   ];
+
+  const techniqueChooser = (current: Ski['technique']) => (
+    <div className="mb-3 flex flex-wrap items-center gap-2">
+      <span className="text-sm font-semibold">{tx('De nye parene er', 'The new pairs are')}</span>
+      {(['Skate', 'Classic'] as const).map((technique) => (
+        <button
+          key={technique}
+          type="button"
+          aria-pressed={current === technique}
+          onClick={() => setChosenTechnique(technique)}
+          className={`h-10 px-3 rounded-lg border text-sm font-semibold cursor-pointer ${
+            current === technique
+              ? 'bg-[#0E1726] dark:bg-[#F1F5F9] text-white dark:text-[#0E1726] border-transparent'
+              : 'border-[#E2E8F0] dark:border-[#1E293B]'
+          }`}
+        >
+          {technique === 'Skate' ? tx('Skøyteski', 'Skate skis') : tx('Klassiske ski', 'Classic skis')}
+        </button>
+      ))}
+    </div>
+  );
 
   return (
     <div className="space-y-6">
@@ -745,6 +798,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
               type="button"
               onClick={() => {
                 clearTest(presetResults());
+                setOcrTables([]);
                 setMode('glide');
               }}
               className="h-10 px-3.5 rounded-lg border border-[#0066FF]/40 font-semibold cursor-pointer"
@@ -998,6 +1052,22 @@ export const SessionInput: React.FC<SessionInputProps> = ({
 
             {ocrTables.length > 0 && (
               <div className="space-y-4">
+                {newPairs.length > 0 && techniqueChooser(chosenTechnique ?? 'Skate')}
+                {ocrTables.length > 1 && (
+                  <div className="flex flex-wrap items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={saveAllTables}
+                      disabled={saving}
+                      className="h-12 px-5 rounded-xl bg-[#0066FF] hover:bg-[#0052CC] text-white text-sm font-bold inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                    >
+                      <Save size={16} /> {tx(`Lagre alle ${ocrTables.length} testene`, `Save all ${ocrTables.length} tests`)}
+                    </button>
+                    <span className="text-sm">
+                      {tx('Sted og føre over gjelder for alle.', 'The venue and conditions above apply to all.')}
+                    </span>
+                  </div>
+                )}
                 {ocrTables.map((tbl, i) => (
                   <div
                     key={`${tbl.category}_${i}`}
@@ -1338,26 +1408,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
                   : tx('Still avstanden bak vinneren, eller flytt med pilene', 'Set the gap behind the winner, or move with the arrows')
               }
             >
-              {mode === 'glide' && hasNewPairs && (
-                <div className="mb-3 flex flex-wrap items-center gap-2">
-                  <span className="text-sm font-semibold">{tx('De nye parene er', 'The new pairs are')}</span>
-                  {(['Skate', 'Classic'] as const).map((technique) => (
-                    <button
-                      key={technique}
-                      type="button"
-                      aria-pressed={newPairTechnique === technique}
-                      onClick={() => setChosenTechnique(technique)}
-                      className={`h-10 px-3 rounded-lg border text-sm font-semibold cursor-pointer ${
-                        newPairTechnique === technique
-                          ? 'bg-[#0E1726] dark:bg-[#F1F5F9] text-white dark:text-[#0E1726] border-transparent'
-                          : 'border-[#E2E8F0] dark:border-[#1E293B]'
-                      }`}
-                    >
-                      {technique === 'Skate' ? tx('Skøyteski', 'Skate skis') : tx('Klassiske ski', 'Classic skis')}
-                    </button>
-                  ))}
-                </div>
-              )}
+              {mode === 'glide' && hasNewPairs && techniqueChooser(newPairTechnique)}
               {results.length === 0 ? (
                 <div className="py-12 text-center text-sm text-[#475569] dark:text-[#94A3B8]">
                   {tx('Legg til ski eller produkter for å starte testen.', 'Add skis or products to start the test.')}

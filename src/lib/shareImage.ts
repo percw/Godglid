@@ -9,7 +9,8 @@ const MAX_ROWS = 8;
 const font = (size: number, weight = 700) => `${weight} ${size}px "DM Sans", system-ui, sans-serif`;
 
 async function createCanvas(height: number) {
-  await document.fonts?.ready;
+  // On a weak signal the web fonts may never arrive; the phone's own font works too
+  await Promise.race([document.fonts?.ready, new Promise((resolve) => setTimeout(resolve, 1500))]);
   const canvas = document.createElement('canvas');
   canvas.width = WIDTH;
   canvas.height = height;
@@ -20,10 +21,10 @@ async function createCanvas(height: number) {
   return { canvas, ctx };
 }
 
-function toPng(canvas: HTMLCanvasElement): Promise<Blob> {
-  return new Promise((resolve, reject) =>
-    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('Could not create the image'))), 'image/png')
-  );
+/** Not canvas.toBlob: Chromium sometimes never calls back, and the share button then does nothing. */
+function toPng(canvas: HTMLCanvasElement): Blob {
+  const binary = atob(canvas.toDataURL('image/png').split(',')[1]);
+  return new Blob([Uint8Array.from(binary, (char) => char.charCodeAt(0))], { type: 'image/png' });
 }
 
 function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {

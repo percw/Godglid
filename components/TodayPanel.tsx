@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Loader2, MapPin, Plus, Search } from 'lucide-react';
+import { Briefcase, Loader2, MapPin, Plus, Search } from 'lucide-react';
 import type { Ski, TestSession } from '../types';
 import { useI18n } from '../src/lib/i18n';
 import {
@@ -20,6 +20,7 @@ import {
   type DayForecast,
   type ForecastPlace,
 } from '../src/lib/weatherService';
+import type { RacePlanRequest } from '../src/lib/racePlan';
 import { Badge } from './Badge';
 import { Card } from './Card';
 import { RangeSlider } from './RangeSlider';
@@ -29,11 +30,12 @@ interface TodayPanelProps {
   sessions: TestSession[];
   onSelectSki: (id: string) => void;
   onStartTest: (skiIds?: string[]) => void;
+  onPlanRace: (request: RacePlanRequest) => void;
 }
 
 const clampTemp = (t: number) => Math.min(10, Math.max(-25, Math.round(t)));
 
-export const TodayPanel: React.FC<TodayPanelProps> = ({ skis, sessions, onSelectSki, onStartTest }) => {
+export const TodayPanel: React.FC<TodayPanelProps> = ({ skis, sessions, onSelectSki, onStartTest, onPlanRace }) => {
   const { lang, tx } = useI18n();
   const latest = useMemo(
     () => [...sessions].filter((s) => sessionTemp(s) !== null).sort((a, b) => b.date.localeCompare(a.date))[0],
@@ -47,6 +49,7 @@ export const TodayPanel: React.FC<TodayPanelProps> = ({ skis, sessions, onSelect
   const [loading, setLoading] = useState(false);
   const [weatherNote, setWeatherNote] = useState('');
   const [forecast, setForecast] = useState<DayForecast[]>([]);
+  const [chosenStart, setChosenStart] = useState<{ dateKey: string; hour?: string } | null>(null);
   const [placeName, setPlaceName] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -54,6 +57,7 @@ export const TodayPanel: React.FC<TodayPanelProps> = ({ skis, sessions, onSelect
 
   const showForecast = (result: Awaited<ReturnType<typeof fetchPlaceForecast>>) => {
     setForecast(result?.days ?? []);
+    setChosenStart(null);
     setPlaceName(result?.place.name ?? '');
     return result?.days[0];
   };
@@ -89,6 +93,16 @@ export const TodayPanel: React.FC<TodayPanelProps> = ({ skis, sessions, onSelect
       })),
     [forecast, skis, sessions, technique]
   );
+  const startDay = week.find((day) => day.dateKey === chosenStart?.dateKey);
+  const startHours = useMemo(
+    () =>
+      (startDay?.hours ?? []).map((hour) => ({
+        ...hour,
+        best: recommendGlide(skis, sessions, technique, clampTemp(hour.airTemp))?.best.id,
+      })),
+    [startDay, skis, sessions, technique]
+  );
+  const startHour = startHours.find((hour) => hour.label === chosenStart?.hour);
   const next = useMemo(() => suggestNextTest(skis, technique, glide), [skis, technique, glide]);
 
   const skiName = (id: string) => skis.find((s) => s.id === id)?.nickname || `#${id}`;
@@ -237,7 +251,10 @@ export const TodayPanel: React.FC<TodayPanelProps> = ({ skis, sessions, onSelect
             min={-25}
             max={10}
             value={temp}
-            onChange={setChosenTemp}
+            onChange={(t) => {
+              setChosenTemp(t);
+              setChosenStart(null);
+            }}
           />
         </div>
         <button
@@ -300,12 +317,16 @@ export const TodayPanel: React.FC<TodayPanelProps> = ({ skis, sessions, onSelect
           </p>
           <div className="mt-2 flex gap-2 overflow-x-auto no-scrollbar">
             {week.map((day) => {
-              const active = temp === clampTemp(day.airTemp);
+              const active = chosenStart ? chosenStart.dateKey === day.dateKey : temp === clampTemp(day.airTemp);
               return (
                 <button
                   key={day.dateKey}
                   type="button"
-                  onClick={() => setChosenTemp(clampTemp(day.airTemp))}
+                  aria-pressed={active}
+                  onClick={() => {
+                    setChosenTemp(clampTemp(day.airTemp));
+                    setChosenStart({ dateKey: day.dateKey });
+                  }}
                   className={`min-w-[6.5rem] flex-1 p-3 rounded-xl border text-left cursor-pointer ${
                     active
                       ? 'border-[#0066FF] dark:border-[#00D2FF] bg-[#0066FF]/5 dark:bg-[#00D2FF]/10'
@@ -328,6 +349,53 @@ export const TodayPanel: React.FC<TodayPanelProps> = ({ skis, sessions, onSelect
               );
             })}
           </div>
+          {startDay && startHours.length > 0 && (
+            <div className="mt-4">
+              <p className="text-sm font-semibold text-[#475569] dark:text-[#94A3B8]">
+                {tx('Når går du?', 'When do you start?')}
+              </p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {startHours.map((hour) => (
+                  <button
+                    key={hour.label}
+                    type="button"
+                    aria-pressed={hour === startHour}
+                    onClick={() => {
+                      setChosenTemp(clampTemp(hour.airTemp));
+                      setChosenStart({ dateKey: startDay.dateKey, hour: hour.label });
+                    }}
+                    className={`min-h-11 px-3 py-2 rounded-lg border text-left text-sm cursor-pointer ${
+                      hour === startHour
+                        ? 'border-[#0066FF] dark:border-[#00D2FF] bg-[#0066FF]/5 dark:bg-[#00D2FF]/10'
+                        : 'border-[#E2E8F0] dark:border-[#1E293B]'
+                    }`}
+                  >
+                    <span className="block tabular-nums">
+                      {hour.label}, {degrees(Math.round(hour.airTemp))}
+                    </span>
+                    <strong className="block">{hour.best ? skiName(hour.best) : '–'}</strong>
+                  </button>
+                ))}
+              </div>
+              {startHour?.best && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onPlanRace({
+                      venue: placeName || tx('Renn', 'Race'),
+                      date: startDay.dateKey,
+                      start: startHour.label,
+                      airTemp: clampTemp(startHour.airTemp),
+                      technique,
+                    })
+                  }
+                  className="mt-3 h-12 px-5 rounded-xl bg-[#0066FF] hover:bg-[#0052CC] text-white text-sm font-bold inline-flex items-center gap-2 cursor-pointer"
+                >
+                  <Briefcase size={17} /> {tx('Lag rennplan', 'Make a race plan')}
+                </button>
+              )}
+            </div>
+          )}
         </div>
       )}
 

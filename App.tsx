@@ -95,6 +95,7 @@ import {
   readInvitedSheetId,
 } from './src/lib/autoSetup';
 import { mergeWorkspace, WorkspaceData } from './src/lib/workspaceMerge';
+import { buildRacePlan, type RacePlanRequest } from './src/lib/racePlan';
 import {
   clearLocalWorkspace,
   createLocalWorkspace,
@@ -400,8 +401,9 @@ const App: React.FC = () => {
   }, []);
 
   // Load workspace from Google Sheet (read-only), with offline snapshot support
+  const syncCountRef = useRef(0);
   const fetchFromGoogleSheet = useCallback(
-    async (spreadsheetId: string, tokenOverride?: string | null, forceOverwriteDrafts = false) => {
+    async (spreadsheetId: string, tokenOverride?: string | null, forceOverwriteDrafts = false, quiet = false) => {
       const existingDrafts = loadOfflineQueue(spreadsheetId);
       const cachedSnap = loadOfflineSnapshot(spreadsheetId);
 
@@ -451,8 +453,11 @@ const App: React.FC = () => {
       setSheetLoading(true);
       setSheetLoadError(null);
       setSheetsAuthExpired(false);
+      const syncsBefore = syncCountRef.current;
       try {
         const data = await loadWorkspaceFromSheet(token, spreadsheetId);
+        // A sync finished while the sheet was loading, so these rows may be older than what is on screen
+        if (quiet && syncsBefore !== syncCountRef.current) return false;
         // Something was logged while the sheet was loading: keep it, the next sync merges both
         if (!forceOverwriteDrafts && cachedSnap && loadOfflineQueue(spreadsheetId).length > 0) {
           return true;
@@ -503,6 +508,8 @@ const App: React.FC = () => {
           clearSheetsAccessToken();
           setSheetsToken(null);
           setSheetsAuthExpired(true);
+        } else if (quiet) {
+          // The next check tries again, and what is on screen still works
         } else if (cachedSnap) {
           if (err instanceof SheetsAuthError) {
             showGoogleProblem(
@@ -838,6 +845,7 @@ const App: React.FC = () => {
       );
       // Edits made while the request was running stay queued on top of the synced rows
       const remaining = queueRef.current.filter((q) => !sentIds.has(q.id));
+      syncCountRef.current++;
       const nextWorkspace =
         remaining.length > 0 && workspaceRef.current
           ? mergeWorkspace(local, workspaceRef.current, merged).merged
@@ -931,10 +939,16 @@ const App: React.FC = () => {
     return () => window.clearTimeout(timer);
   }, [activeBackendMode, sheetLoaded, sheetsToken, isOnline, sheetSyncing, offlineQueue]);
 
-  // Pick up teammates' tests when the app comes back into view, at most once a minute
+  // Pick up teammates' tests while the app is in view, at most once a minute
+  const [teamNews, setTeamNews] = useState('');
+  useEffect(() => {
+    if (!teamNews) return;
+    const timer = window.setTimeout(() => setTeamNews(''), 8000);
+    return () => window.clearTimeout(timer);
+  }, [teamNews]);
   const lastPullRef = useRef(Date.now());
   useEffect(() => {
-    const onVisible = () => {
+    const pull = async () => {
       if (
         document.visibilityState !== 'visible' ||
         activeBackendMode !== 'sheets' ||
@@ -949,10 +963,26 @@ const App: React.FC = () => {
         return;
       }
       lastPullRef.current = Date.now();
-      void fetchFromGoogleSheet(connectedSheetId);
+      const known = new Set(workspaceRef.current?.sessions.map((s) => s.id));
+      if (!(await fetchFromGoogleSheet(connectedSheetId, undefined, false, true))) return;
+      // Tests logged here while the sheet was loading are not news
+      if (queueRef.current.length > 0) return;
+      const fromTeam = (loadOfflineSnapshot(connectedSheetId)?.sessions ?? []).filter((s) => !known.has(s.id));
+      if (fromTeam.length === 0) return;
+      const places = [...new Set(fromTeam.map((s) => s.location))].join(', ');
+      setTeamNews(
+        fromTeam.length === 1
+          ? tx(`Ny test fra laget: ${places}`, `New test from the team: ${places}`)
+          : tx(`${fromTeam.length} nye tester fra laget: ${places}`, `${fromTeam.length} new tests from the team: ${places}`)
+      );
     };
+    const onVisible = () => void pull();
+    const timer = window.setInterval(onVisible, 20_000);
     document.addEventListener('visibilitychange', onVisible);
-    return () => document.removeEventListener('visibilitychange', onVisible);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, [activeBackendMode, connectedSheetId, sheetLoaded, fetchFromGoogleSheet]);
 
   // First sign-in: open the user's sheet or create it, with no setup screen
@@ -1220,6 +1250,12 @@ const App: React.FC = () => {
     }
   };
 
+  const handleSaveScanned = async (payload: { skis: Ski[]; sessions: TestSession[] }) => {
+    // The logger may only see one athlete's skis, so never overwrite a pair that already exists
+    await handleBatchImport({ ...payload, skis: payload.skis.filter((c) => !skis.some((s) => s.id === c.id)) });
+    setActiveTab('history');
+  };
+
   const handleSaveRaceBags = async (nextBags: RaceBag[], summary: string) => {
     const baseTeam: TeamProfile = teamProfile || {
       id: connectedSheetId || 'local',
@@ -1256,6 +1292,16 @@ const App: React.FC = () => {
     await handleSaveRaceBags(
       [newBag, ...existing],
       tx(`Pakket ${payload.skiIds.length} par fra rennlaben til ${payload.venue}`, `Packed ${payload.skiIds.length} pairs from the race lab for ${payload.venue}`)
+    );
+    setActiveTab('bags');
+  };
+
+  const handlePlanRace = async (request: RacePlanRequest) => {
+    const plan = buildRacePlan(visibleSkis, sessions, request, lang);
+    const bag: RaceBag = { ...plan, athlete_id: selectedAthleteId !== 'ALL' ? selectedAthleteId : undefined };
+    await handleSaveRaceBags(
+      [bag, ...(teamProfile?.raceBags || [])],
+      tx(`Laget rennplanen ${bag.name}`, `Made the race plan ${bag.name}`)
     );
     setActiveTab('bags');
   };
@@ -1835,6 +1881,15 @@ const App: React.FC = () => {
           </div>
         )}
 
+        {teamNews && (
+          <div
+            role="status"
+            className="no-print fixed z-40 left-4 right-4 bottom-20 lg:left-auto lg:right-6 lg:bottom-6 lg:max-w-sm px-4 py-3 rounded-xl bg-[#0E1726] dark:bg-[#F1F5F9] text-white dark:text-[#0E1726] text-sm font-semibold"
+          >
+            {teamNews}
+          </div>
+        )}
+
         {/* Active View Canvas */}
         <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 pb-24 lg:pb-10">
           <Suspense fallback={<Loader2 size={24} className="mx-auto mt-20 animate-spin text-[#0066FF] dark:text-[#00D2FF]" />}>
@@ -1849,6 +1904,7 @@ const App: React.FC = () => {
                 setTestPreset(skiIds);
                 setActiveTab('input');
               }}
+              onPlanRace={handlePlanRace}
               isDark={theme === 'dark'}
             />
           )}
@@ -1912,6 +1968,7 @@ const App: React.FC = () => {
               waxInventory={waxInventory}
               sessions={sessions}
               onSaveSession={handleSaveSession}
+              onSaveScanned={handleSaveScanned}
               onAddSkis={handleAddSkis}
               onOpenQrScan={(cb) => setQrScannerCallback(() => cb)}
               onShareSessionToCommunity={(sessionId) => setPublishModalSessionId(sessionId)}

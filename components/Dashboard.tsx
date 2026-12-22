@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { Ski, TestSession } from '../types';
 import { Card } from './Card';
+import type { RacePlanRequest } from '../src/lib/racePlan';
 import { TodayPanel } from './TodayPanel';
 import { SkiMap } from './SkiMap';
 import { computeFleetAuthority, computeKickRanking, isGlideSession } from '../src/lib/analyticsEngine';
@@ -29,6 +30,7 @@ interface DashboardProps {
   onSelectSession: (id: string) => void;
   onOpenRaceLab: () => void;
   onOpenNewTest: (skiIds?: string[]) => void;
+  onPlanRace: (request: RacePlanRequest) => void;
   isDark?: boolean;
 }
 
@@ -41,6 +43,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
   onSelectSession,
   onOpenRaceLab,
   onOpenNewTest,
+  onPlanRace,
   isDark = false,
 }) => {
   const { tx, term } = useI18n();
@@ -256,7 +259,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
   return (
     <div className="space-y-6">
-      <TodayPanel skis={skis} sessions={sessions} onSelectSki={onSelectSki} onStartTest={onOpenNewTest} />
+      <TodayPanel skis={skis} sessions={sessions} onSelectSki={onSelectSki} onStartTest={onOpenNewTest} onPlanRace={onPlanRace} />
       <SkiMap skis={skis} sessions={sessions} onSelectSki={onSelectSki} />
 
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2">

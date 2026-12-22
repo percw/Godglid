@@ -219,13 +219,18 @@ export interface DayForecast {
   dateKey: string;
   airTemp: number;
   snowfallCm: number;
+  /** Every second hour of the day that has not passed. */
+  hours: { label: string; airTemp: number }[];
 }
 
 /** One line per day, taken at 10:00 or the first later hour that has not passed. */
 export function pickDailyForecast(days: VenueForecastResponse['days'], nowLocalIso: string): DayForecast[] {
   return days.flatMap(({ dateKey, slots, totalSnowCm }) => {
     const slot = slots.find((s) => s.hourLabel >= '10:00' && s.isoTime >= nowLocalIso);
-    return slot ? [{ dateKey, airTemp: slot.airTemp, snowfallCm: totalSnowCm }] : [];
+    const hours = slots
+      .filter((s) => s.isoTime >= nowLocalIso)
+      .map((s) => ({ label: s.hourLabel, airTemp: s.airTemp }));
+    return slot ? [{ dateKey, airTemp: slot.airTemp, snowfallCm: totalSnowCm, hours }] : [];
   });
 }
 

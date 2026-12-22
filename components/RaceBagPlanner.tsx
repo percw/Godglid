@@ -10,11 +10,13 @@ import {
   Search,
   Calendar,
   MapPin,
+  Share2,
   Sparkles,
 } from 'lucide-react';
 import { Athlete, PrepStage, RaceBag, RaceBagItem, Ski } from '../types';
 import { useI18n } from '../src/lib/i18n';
 import { Card } from './Card';
+import { racePlanText } from '../src/lib/racePlan';
 import { describeSki } from '../src/lib/describeSki';
 
 const PREP_STAGES: PrepStage[] = ['packed', 'cleaned', 'base', 'race_wax', 'brushed', 'ready'];
@@ -42,9 +44,24 @@ export const RaceBagPlanner: React.FC<RaceBagPlannerProps> = ({
   const [activeBagId, setActiveBagId] = useState<string | null>(() => bags[0]?.id || null);
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [newName, setNewName] = useState('');
-  const [newVenue, setNewVenue] = useState('Falun');
+  const [newVenue, setNewVenue] = useState('');
   const [newDate, setNewDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [skiSearch, setSkiSearch] = useState('');
+  const [shareNote, setShareNote] = useState('');
+
+  const sharePlan = async (bag: RaceBag) => {
+    const text = racePlanText(bag, skis, lang);
+    setShareNote('');
+    try {
+      if (navigator.share) await navigator.share({ text });
+      else {
+        await navigator.clipboard.writeText(text);
+        setShareNote(tx('Planen er kopiert. Lim den inn i en melding.', 'The plan is copied. Paste it into a message.'));
+      }
+    } catch (err) {
+      if ((err as Error).name !== 'AbortError') setShareNote(tx('Klarte ikke å dele planen.', 'Could not share the plan.'));
+    }
+  };
 
   const activeBag = useMemo(
     () => bags.find((b) => b.id === activeBagId) || bags[0] || null,
@@ -77,7 +94,7 @@ export const RaceBagPlanner: React.FC<RaceBagPlannerProps> = ({
     const created: RaceBag = {
       id: `bag_${Date.now()}`,
       name: cleaned,
-      venue: newVenue.trim() || 'Race Venue',
+      venue: newVenue.trim() || tx('Ukjent sted', 'Unknown venue'),
       race_date: newDate,
       athlete_id: selectedAthleteId !== 'ALL' ? selectedAthleteId : undefined,
       items: [],
@@ -321,6 +338,15 @@ export const RaceBagPlanner: React.FC<RaceBagPlannerProps> = ({
                 </div>
 
                 <div className="no-print flex items-center gap-2">
+                  {activeBag.items.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => sharePlan(activeBag)}
+                      className="h-9 px-3 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] hover:border-[#0066FF]/50 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Share2 size={14} /> {tx('Del planen', 'Share plan')}
+                    </button>
+                  )}
                   {onOpenQrScan && (
                     <button
                       type="button"
@@ -346,6 +372,9 @@ export const RaceBagPlanner: React.FC<RaceBagPlannerProps> = ({
                   </button>
                 </div>
               </div>
+
+              {activeBag.notes && <p className="text-sm">{activeBag.notes}</p>}
+              {shareNote && <p role="status" className="no-print text-sm">{shareNote}</p>}
 
               {/* Readiness Progress Bar */}
               <div className="space-y-1">
