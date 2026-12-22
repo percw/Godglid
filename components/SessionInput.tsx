@@ -24,7 +24,7 @@ import { useI18n } from '../src/lib/i18n';
 import { productPresets } from '../src/lib/productPresets';
 import { buildSheetOcrPrompt, ParsedAiSheetResult } from '../src/lib/aiBridgeService';
 import { knockoutResults, knockoutRounds } from '../src/lib/knockout';
-import type { SoloResult, SoloTest } from '../src/lib/soloTest';
+import { EMPTY_SOLO, type SoloResult, type SoloTest } from '../src/lib/soloTest';
 import { loadBlindDraft, loadTestDraft, saveTestDraft } from '../src/lib/testDraft';
 import { fetchLocalWeather } from '../src/lib/weatherService';
 import { Card } from './Card';
@@ -77,7 +77,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
 }) => {
   const { lang, t, tx, term } = useI18n();
   const [draft] = useState(loadTestDraft);
-  const draftInProgress = !!draft && (draft.results.length > 0 || draft.knockout.slots.some(Boolean) || !!draft.solo?.skiIds.length);
+  const draftInProgress = !!draft && (draft.results.length > 0 || draft.knockout.slots.some(Boolean) || !!draft.solo?.ids?.length);
   const presetSkis = (presetSkiIds || [])
     .map((id) => skis.find((s) => s.id === id))
     .filter((s): s is Ski => !!s);
@@ -140,7 +140,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
   const [bracketWinners, setBracketWinners] = useState<Record<string, string>>(draft?.knockout.winners ?? {});
   const [bracketGaps, setBracketGaps] = useState<Record<string, number>>(draft?.knockout.gaps ?? {});
   const bracketSize = bracketSlots.length;
-  const [solo, setSolo] = useState<SoloTest>(draft?.solo ?? { skiIds: [], lengths: [] });
+  const [solo, setSolo] = useState<SoloTest>(draft?.solo?.ids ? draft.solo : EMPTY_SOLO);
 
   const draftValues = {
     mode,
@@ -168,7 +168,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
     setBracketSlots(emptyKnockout.slots);
     setBracketWinners({});
     setBracketGaps({});
-    setSolo({ skiIds: [], lengths: [] });
+    setSolo(EMPTY_SOLO);
     setShowDraftNotice(false);
   };
 
@@ -366,15 +366,16 @@ export const SessionInput: React.FC<SessionInputProps> = ({
     });
   };
 
-  const applySoloResult = ({ standings }: SoloResult, runsPerPair: number) => {
+  const applySoloResult = ({ standings }: SoloResult) => {
+    const { ids, lengths, category, before } = solo;
     setResults(
-      standings.map(({ ski_id, rank, diff_cm }) => {
-        const ski = skis.find((s) => s.id === ski_id);
+      standings.map(({ id, rank, diff_cm }) => {
+        const base = { id: `solo_${Date.now()}_${rank}`, rank, diff_cm };
+        if (category) return { ...base, product_name: id, bib: String(ids.indexOf(id) + 1) };
+        const ski = skis.find((s) => s.id === id);
         return {
-          id: `solo_${Date.now()}_${ski_id}`,
-          ski_id,
-          rank,
-          diff_cm,
+          ...base,
+          ski_id: id,
           grind: ski?.grind,
           structure: ski?.structure || 'None',
           is_race_pair: rank === 1,
@@ -382,21 +383,24 @@ export const SessionInput: React.FC<SessionInputProps> = ({
       })
     );
     const averages = standings
-      .map((s) => `#${s.ski_id} ${s.averageM.toFixed(2).replace('.', lang === 'no' ? ',' : '.')} m`)
+      .map((s) => `${category ? s.id : `#${s.id}`} ${s.averageM.toFixed(2).replace('.', lang === 'no' ? ',' : '.')} m`)
       .join(', ');
+    const runs = lengths.length / ids.length;
     setNotes((prev) =>
       [
         tx(
-          `Testet alene, ${runsPerPair} drag per par. Snitt: ${averages}`,
-          `Tested alone, ${runsPerPair} runs per pair. Averages: ${averages}`
+          `Testet alene, ${runs} drag per par${before ? ', nulltest trukket fra' : ''}. Snitt: ${averages}`,
+          `Tested alone, ${runs} runs per pair${before ? ', zero test taken away' : ''}. Averages: ${averages}`
         ),
         prev,
       ]
         .filter(Boolean)
         .join('\n')
     );
-    setSolo({ skiIds: [], lengths: [] });
-    setMode('glide');
+    setSolo(EMPTY_SOLO);
+    setShowDraftNotice(false);
+    if (category) setProductCategory(category);
+    setMode(category ? 'product' : 'glide');
     setStatusMessage({
       type: 'success',
       text: tx('Resultatet er regnet ut. Se over og lagre.', 'The result is calculated. Check it and save.'),
@@ -1036,7 +1040,13 @@ export const SessionInput: React.FC<SessionInputProps> = ({
       )}
 
       {mode === 'solo' && (
-        <SoloTestPanel skis={skis} test={solo} onChange={setSolo} onUseResult={applySoloResult} />
+        <SoloTestPanel
+          skis={skis}
+          test={solo}
+          presets={solo.category ? productPresets(solo.category, waxInventory, sessions, lang) : []}
+          onChange={setSolo}
+          onUseResult={applySoloResult}
+        />
       )}
 
       {/* KNOCKOUT BRACKET PANEL */}
