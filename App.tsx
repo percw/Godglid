@@ -17,6 +17,7 @@ import {
   WifiOff,
   Globe,
   Menu,
+  BookOpen,
 } from 'lucide-react';
 import { onAuthStateChanged, User } from 'firebase/auth';
 
@@ -139,6 +140,7 @@ const SkiProfile = lazy(() => import('./components/SkiProfile').then((m) => ({ d
 const CompareSkisModal = lazy(() => import('./components/CompareSkisModal').then((m) => ({ default: m.CompareSkisModal })));
 const CsvImporterModal = lazy(() => import('./components/CsvImporterModal').then((m) => ({ default: m.CsvImporterModal })));
 const GoogleSheetsSetup = lazy(() => import('./components/GoogleSheetsSetup').then((m) => ({ default: m.GoogleSheetsSetup })));
+const DataMethod = lazy(() => import('./components/DataMethod').then((m) => ({ default: m.DataMethod })));
 const Onboarding = lazy(() => import('./components/Onboarding').then((m) => ({ default: m.Onboarding })));
 const QrScannerModal = lazy(() => import('./components/QrToolsModal').then((m) => ({ default: m.QrScannerModal })));
 const QrStickerModal = lazy(() => import('./components/QrToolsModal').then((m) => ({ default: m.QrStickerModal })));
@@ -151,6 +153,7 @@ type ActiveTab =
   | 'bags'
   | 'fleet'
   | 'history'
+  | 'method'
   | 'settings';
 
 /** Always visible at the bottom on a phone. */
@@ -1694,6 +1697,7 @@ const App: React.FC = () => {
     { id: 'bags', label: t('nav.bags'), shortLabel: t('nav.bags.short'), icon: Briefcase },
     { id: 'fleet', label: t('nav.fleet'), shortLabel: t('nav.fleet.short'), icon: Warehouse },
     { id: 'history', label: t('nav.history'), shortLabel: t('nav.history.short'), icon: History },
+    { id: 'method', label: t('nav.method'), shortLabel: t('nav.method.short'), icon: BookOpen },
     { id: 'settings', label: t('nav.settings'), shortLabel: t('nav.settings.short'), icon: Settings },
   ];
 
@@ -2124,6 +2128,8 @@ const App: React.FC = () => {
               onShareSessionToCommunity={(sessionId) => setPublishModalSessionId(sessionId)}
             />
           )}
+
+          {activeTab === 'method' && <DataMethod onNewTest={() => setActiveTab('input')} />}
 
           {activeTab === 'settings' && (
             <TeamSettings

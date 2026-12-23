@@ -17,7 +17,7 @@
 - Den skal virke uten dekning og med votter på.
 - Appen dikter aldri opp tall. Det som ikke er målt, står tomt.
 - Alle tekster finnes på norsk og engelsk, med `tx('norsk', 'engelsk')`.
-- Eksempeldata er oppdiktet. Ikke legg inn ekte tester fra andre.
+- Eksempeldata er oppdiktet. Ekte tester fra andre hører bare hjemme i `src/lib/openTests.ts`, med kilde og en lisens som tillater gjenbruk. Avstander som er regnet ut, merkes som anslag.
 - Kolonnene i Google-arket kan bare utvides på slutten, ellers slutter eldre ark å virke.
 
 **Hvor ting ligger:** utregningene er i `src/lib/`, skjermbildene i `components/`, og `App.tsx` binder dem sammen. `src/lib/recommend.ts` velger ski, og `src/lib/workspaceMerge.ts` og `src/lib/googleSheetsService.ts` tar seg av synken.
@@ -41,7 +41,7 @@
 - It works without signal and with mittens on.
 - The app never makes up numbers. What was not measured stays empty.
 - Every text exists in Norwegian and English, with `tx('Norwegian', 'English')`.
-- Sample data is invented. Do not add real tests that belong to others.
+- Sample data is invented. Real tests by others belong only in `src/lib/openTests.ts`, with a source and a licence that allows reuse. Calculated distances are marked as estimates.
 - Columns in the Google Sheet are only added at the end, or older sheets stop working.
 
 **Where things are:** calculations are in `src/lib/`, screens in `components/`, and `App.tsx` ties them together. `src/lib/recommend.ts` picks skis, and `src/lib/workspaceMerge.ts` and `src/lib/googleSheetsService.ts` handle sync.
