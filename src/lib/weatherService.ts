@@ -187,16 +187,23 @@ export interface LocalWeather {
   humidity: number | null;
 }
 
-/** Air temperature and humidity where the user stands. `denied` means the browser gave no position. */
-export async function fetchLocalWeather(): Promise<LocalWeather | 'denied'> {
-  const position = await new Promise<GeolocationPosition | null>((resolve) => {
+/** Where the user stands, or null when the browser gives no position. */
+export async function getPosition(): Promise<GeolocationCoordinates | null> {
+  return new Promise((resolve) => {
     if (!navigator.geolocation) return resolve(null);
-    navigator.geolocation.getCurrentPosition(resolve, () => resolve(null), { timeout: 8000 });
+    navigator.geolocation.getCurrentPosition(
+      (position) => resolve(position.coords),
+      () => resolve(null),
+      { timeout: 8000 }
+    );
   });
-  if (!position) return 'denied';
+}
+
+/** Air temperature and humidity now. */
+export async function fetchWeatherAt(coords: { latitude: number; longitude: number }): Promise<LocalWeather> {
   // Two decimals is about 1 km: enough for weather, without sending the exact position
-  const latitude = Number(position.coords.latitude.toFixed(2));
-  const longitude = Number(position.coords.longitude.toFixed(2));
+  const latitude = Number(coords.latitude.toFixed(2));
+  const longitude = Number(coords.longitude.toFixed(2));
   const resp = await fetch(
     `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}` +
       '&current=temperature_2m,relative_humidity_2m'
@@ -211,6 +218,12 @@ export async function fetchLocalWeather(): Promise<LocalWeather | 'denied'> {
     humidity:
       typeof current.relative_humidity_2m === 'number' ? Math.round(current.relative_humidity_2m) : null,
   };
+}
+
+/** Air temperature and humidity where the user stands. `denied` means the browser gave no position. */
+export async function fetchLocalWeather(): Promise<LocalWeather | 'denied'> {
+  const position = await getPosition();
+  return position ? fetchWeatherAt(position) : 'denied';
 }
 
 const PLACE_KEY = 'godglid_weather_place_v1';
@@ -261,8 +274,49 @@ export async function fetchPlaceForecast(
   };
 }
 
-/** Finds places by name. Empty when nothing matches. */
-export async function searchPlaces(query: string, lang: 'no' | 'en'): Promise<(ForecastPlace & { region: string })[]> {
+const NOMINATIM = 'https://nominatim.openstreetmap.org';
+
+/** What people nearby call the area. Empty when the map has no name for it. */
+export async function fetchPlaceName(
+  { latitude, longitude }: { latitude: number; longitude: number },
+  lang: 'no' | 'en'
+): Promise<string> {
+  const resp = await fetch(
+    `${NOMINATIM}/reverse?format=jsonv2&zoom=14&lat=${latitude.toFixed(3)}&lon=${longitude.toFixed(3)}&accept-language=${lang}`,
+    { signal: AbortSignal.timeout(8000) }
+  );
+  if (!resp.ok) throw new Error(`Place name error (${resp.status})`);
+  const { address = {} } = await resp.json();
+  const { village, hamlet, neighbourhood, quarter, suburb, town, city, municipality } = address;
+  return village || hamlet || neighbourhood || quarter || suburb || town || city || municipality || '';
+}
+
+export type FoundPlace = ForecastPlace & { name: string; region: string };
+
+/** Ski stadiums and tracks are in OpenStreetMap, but not in Open-Meteo's list of towns. */
+async function searchMap(query: string, lang: 'no' | 'en'): Promise<FoundPlace[]> {
+  const resp = await fetch(
+    `${NOMINATIM}/search?format=jsonv2&addressdetails=1&limit=8&q=${encodeURIComponent(query)}&accept-language=${lang}`,
+    { signal: AbortSignal.timeout(8000) }
+  );
+  if (!resp.ok) throw new Error(`Place search error (${resp.status})`);
+  const results: { name: string; lat: string; lon: string; address?: Record<string, string> }[] = await resp.json();
+  const seen = new Set<string>();
+  return results
+    .map(({ name, lat, lon, address = {} }) => ({
+      name,
+      latitude: Number(Number(lat).toFixed(3)),
+      longitude: Number(Number(lon).toFixed(3)),
+      region: [address.municipality || address.town || address.city, address.county || address.state, address.country]
+        .filter((part, i, all) => part && part !== name && all.indexOf(part) === i)
+        .join(', '),
+    }))
+    // One ski area is often several tracks with the same name
+    .filter(({ name, region }) => name && !seen.has(`${name}|${region}`) && seen.add(`${name}|${region}`))
+    .slice(0, 5);
+}
+
+async function searchTowns(query: string, lang: 'no' | 'en'): Promise<FoundPlace[]> {
   const resp = await fetch(
     `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(query)}&count=5&language=${lang}`
   );
@@ -270,8 +324,14 @@ export async function searchPlaces(query: string, lang: 'no' | 'en'): Promise<(F
   const { results = [] } = await resp.json();
   return results.map((r: { name: string; latitude: number; longitude: number; admin1?: string; country?: string }) => ({
     name: r.name,
-    latitude: Number(r.latitude.toFixed(2)),
-    longitude: Number(r.longitude.toFixed(2)),
+    latitude: Number(r.latitude.toFixed(3)),
+    longitude: Number(r.longitude.toFixed(3)),
     region: [r.admin1, r.country].filter(Boolean).join(', '),
   }));
+}
+
+/** Finds places by name. Empty when nothing matches. */
+export async function searchPlaces(query: string, lang: 'no' | 'en'): Promise<FoundPlace[]> {
+  const found = await searchMap(query, lang).catch(() => []);
+  return found.length > 0 ? found : searchTowns(query, lang);
 }

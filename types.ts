@@ -38,6 +38,14 @@ export interface RaceBag {
   updated_at: string;
 }
 
+/** A place the team has added, with its position. */
+export interface SavedPlace {
+  id: string;
+  name: string;
+  latitude: number;
+  longitude: number;
+}
+
 export interface TeamProfile {
   name: string;
   id: string;
@@ -46,6 +54,7 @@ export interface TeamProfile {
   ownerUid?: string;
   waxInventory?: string[];
   raceBags?: RaceBag[];
+  places?: SavedPlace[];
 }
 
 export interface GrindHistoryEntry {

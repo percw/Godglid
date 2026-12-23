@@ -31,6 +31,7 @@ import {
   TeamProfile,
   Tester,
   TestSession,
+  SavedPlace,
 } from './types';
 import {
   DEFAULT_WAX_INVENTORY,
@@ -96,6 +97,7 @@ import {
   readInvitedSheetId,
 } from './src/lib/autoSetup';
 import { mergeWorkspace, WorkspaceData } from './src/lib/workspaceMerge';
+import { addPlace, loadDevicePlaces, saveDevicePlaces } from './src/lib/places';
 import { claimLocalWorkspace, describeMe, renamePairs, separatePairs } from './src/lib/people';
 import { loadTestDraft, renamePairsInDraft } from './src/lib/testDraft';
 import { buildRacePlan, type RacePlanRequest } from './src/lib/racePlan';
@@ -125,6 +127,8 @@ import { FilterBar } from './components/FilterBar';
 import { FeedbackModal } from './components/FeedbackModal';
 
 // Loaded when first opened, so the app itself starts quickly on a slow connection
+const NO_PLACES: SavedPlace[] = [];
+
 const LandingPage = lazy(() => import('./components/LandingPage').then((m) => ({ default: m.LandingPage })));
 const RaceLab2027 = lazy(() => import('./components/RaceLab2027').then((m) => ({ default: m.RaceLab2027 })));
 const CommunityHub = lazy(() => import('./components/CommunityHub').then((m) => ({ default: m.CommunityHub })));
@@ -634,7 +638,7 @@ const App: React.FC = () => {
     const unsub = subscribeTeamWorkspace(
       activeTeamId,
       {
-        onTeam: setTeamProfile,
+        onTeam: (team) => setTeamProfile(team && { ...team, places: loadDevicePlaces(activeTeamId) }),
         onMembers: setMembers,
         onAthletes: setAthletes,
         onTesters: setTesters,
@@ -1303,14 +1307,14 @@ const App: React.FC = () => {
     setActiveTab('history');
   };
 
-  const handleSaveRaceBags = async (nextBags: RaceBag[], summary: string) => {
-    const baseTeam: TeamProfile = teamProfile || {
+  const saveTeamPart = (part: Pick<TeamProfile, 'raceBags' | 'places'>, summary: string) => {
+    const baseTeam: TeamProfile = (activeBackendMode === 'sheets' && workspaceRef.current?.teamProfile) || teamProfile || {
       id: connectedSheetId || 'local',
       name: connectedSheetTitle || 'Nordic Service Team',
       created_at: new Date().toISOString(),
       waxInventory,
     };
-    const nextTeam: TeamProfile = { ...baseTeam, raceBags: nextBags };
+    const nextTeam: TeamProfile = { ...baseTeam, ...part };
 
     if (activeBackendMode === 'sheets') {
       stageSheetDraft('CONFIG', summary, { teamProfile: nextTeam });
@@ -1320,6 +1324,18 @@ const App: React.FC = () => {
     setTeamProfile(nextTeam);
     persistDemo(STORAGE_KEYS.TEAM, nextTeam);
   };
+
+  const handleSaveRaceBags = async (nextBags: RaceBag[], summary: string) => saveTeamPart({ raceBags: nextBags }, summary);
+
+  const places = teamProfile?.places || NO_PLACES;
+  const savePlaces = (next: SavedPlace[], summary: string) => {
+    if (activeBackendMode === 'firebase' && activeTeamId) saveDevicePlaces(activeTeamId, next);
+    saveTeamPart({ places: next }, summary);
+  };
+  const handleAddPlace = (place: SavedPlace) =>
+    savePlaces(addPlace(places, place), tx(`La til stedet ${place.name}`, `Added the place ${place.name}`));
+  const handleRemovePlace = (place: SavedPlace) =>
+    savePlaces(places.filter((p) => p.id !== place.id), tx(`Fjernet stedet ${place.name}`, `Removed the place ${place.name}`));
 
   const handlePackTopSkisToBag = async (payload: {
     venue: string;
@@ -1980,6 +1996,9 @@ const App: React.FC = () => {
                 setActiveTab('input');
               }}
               onPlanRace={handlePlanRace}
+              places={places}
+              onAddPlace={handleAddPlace}
+              onRemovePlace={handleRemovePlace}
               isDark={theme === 'dark'}
             />
           )}
@@ -1995,6 +2014,9 @@ const App: React.FC = () => {
               onCompareSkis={(ids) => setCompareSkiIds(ids)}
               onPackTopSkisToBag={handlePackTopSkisToBag}
               presetConditions={raceLabPreset}
+              places={places}
+              onAddPlace={handleAddPlace}
+              onRemovePlace={handleRemovePlace}
             />
           )}
 
@@ -2051,7 +2073,9 @@ const App: React.FC = () => {
               onOpenQrScan={(cb) => setQrScannerCallback(() => cb)}
               onShareSessionToCommunity={(sessionId) => setPublishModalSessionId(sessionId)}
               presetSkiIds={testPreset}
-              knownPlaces={Array.from(new Set(sessions.map((s) => s.location)))}
+              knownPlaces={Array.from(new Set([...sessions.map((s) => s.location), ...places.map((p) => p.name)]))}
+              places={places}
+              onAddPlace={handleAddPlace}
             />
           )}
 

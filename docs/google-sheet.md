@@ -6,7 +6,7 @@ One row per test result: a session with eight pairs takes eight rows that share 
 
 | Tab Name | Columns |
 | --- | --- |
-| `GodGlid_Config` | `key`, `value` (rows: `team_name`, `created_at`, `wax_inventory_json`, `race_bags_json`) |
+| `GodGlid_Config` | `key`, `value` (rows: `team_name`, `created_at`, `wax_inventory_json`, `race_bags_json`, `places_json`) |
 | `GodGlid_Athletes` | `id`, `name`, `avatar_initials`, `team` |
 | `GodGlid_Testers` | `id`, `name`, `initials` |
 | `GodGlid_Skis` | `id`, `nickname`, `owner_id`, `brand`, `model`, `technique`, `construction`, `grind`, `structure`, `fa`, `hr`, `p1`, `p2`, `is_active`, `created_at`, `current_grind_since`, `grind_history_json` |

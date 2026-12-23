@@ -1,5 +1,6 @@
 import type { Athlete, Ski, TeamProfile, Tester, TestResult, TestSession } from '../../types';
 import { DEFAULT_WAX_INVENTORY } from '../../db';
+import { readPlaces } from './places';
 import { buildOverviewRequests, buildTabFormatRequests, OVERVIEW_TAB } from './sheetLayout';
 import type { RenamedPair } from './people';
 import { isSame, mergeWorkspace, type WorkspaceData } from './workspaceMerge';
@@ -291,6 +292,7 @@ function serializeConfig(team: TeamProfile): string[][] {
     ['created_at', team.created_at || new Date().toISOString()],
     ['wax_inventory_json', JSON.stringify(team.waxInventory || DEFAULT_WAX_INVENTORY)],
     ['race_bags_json', JSON.stringify(team.raceBags || [])],
+    ['places_json', JSON.stringify(team.places || [])],
   ];
 }
 
@@ -603,6 +605,7 @@ export async function loadWorkspaceFromSheet(
     created_at: configMap.created_at || new Date().toISOString(),
     waxInventory,
     raceBags,
+    places: readPlaces(configMap.places_json),
   };
 
   // Parse Athletes

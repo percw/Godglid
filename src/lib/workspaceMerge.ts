@@ -122,6 +122,13 @@ export function mergeWorkspace(
         remote.teamProfile.raceBags || [],
         conflicts
       ),
+      places: mergeRecords(
+        'place',
+        base?.teamProfile.places,
+        local.teamProfile.places || [],
+        remote.teamProfile.places || [],
+        conflicts
+      ),
     },
     athletes: mergeRecords('athlete', base?.athletes, local.athletes, remote.athletes, conflicts),
     testers: mergeRecords('tester', base?.testers, local.testers, remote.testers, conflicts),
