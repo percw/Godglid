@@ -6,8 +6,6 @@ import {
   Share2,
   RefreshCw,
   Search,
-  Trophy,
-  Layers,
   Trash2,
   ArrowUpRight,
   ShieldCheck,
@@ -22,11 +20,12 @@ import {
   CommunityTest,
 } from '../types';
 import {
-  computeCommunityLeaderboards,
   DEMO_COMMUNITY_TEASERS,
 } from '../src/lib/communityService';
+import { conditionOf, type Condition, type Topic } from '../src/lib/evidence';
 import { useI18n } from '../src/lib/i18n';
 import { Card } from './Card';
+import { CommunityInsights } from './CommunityInsights';
 
 interface CommunityHubProps {
   isDemoMode: boolean;
@@ -41,6 +40,8 @@ interface CommunityHubProps {
   onOpenPublishModal: () => void;
   onDeleteOwnTest: (testId: string) => Promise<void> | void;
   onGoToLogger: () => void;
+  onStartTest: (topic: Topic, names: string[]) => void;
+  onOpenMethod: () => void;
   onSignInGoogle?: () => void;
   onApplyToRaceLab?: (conditions: {
     location: string;
@@ -49,6 +50,8 @@ interface CommunityHubProps {
     humidity: number | null;
   }) => void;
 }
+
+const NO_TESTS: CommunityTest[] = [];
 
 export const CommunityHub: React.FC<CommunityHubProps> = ({
   isDemoMode,
@@ -63,15 +66,16 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
   onOpenPublishModal,
   onDeleteOwnTest,
   onGoToLogger,
+  onStartTest,
+  onOpenMethod,
   onSignInGoogle,
   onApplyToRaceLab,
 }) => {
   const { lang, tx, term } = useI18n();
-  const [viewMode, setViewMode] = useState<'leaderboards' | 'feed'>('leaderboards');
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState<'ALL' | 'Product' | 'Fleet'>('ALL');
   const [techFilter, setTechFilter] = useState<'ALL' | 'Skate' | 'Classic'>('ALL');
-  const [tempBucket, setTempBucket] = useState<'ALL' | 'COLD' | 'MID' | 'WARM'>('ALL');
+  const [tempBucket, setTempBucket] = useState<'ALL' | Condition>('ALL');
   const [onlyMine, setOnlyMine] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -85,10 +89,9 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
       if (typeFilter !== 'ALL' && t.sessionType !== typeFilter) return false;
       if (techFilter !== 'ALL' && t.technique !== techFilter) return false;
       if (onlyMine && t.contributorUid !== currentUid) return false;
-      if (tempBucket !== 'ALL' && typeof t.airTemp === 'number') {
-        if (tempBucket === 'COLD' && t.airTemp > -8) return false;
-        if (tempBucket === 'MID' && (t.airTemp <= -8 || t.airTemp > -1)) return false;
-        if (tempBucket === 'WARM' && t.airTemp <= -1) return false;
+      if (tempBucket !== 'ALL') {
+        const temp = t.airTemp ?? t.snowTemp;
+        if (temp === null || conditionOf(temp) !== tempBucket) return false;
       }
       if (!q) return true;
       return (
@@ -100,11 +103,6 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
       );
     });
   }, [tests, search, typeFilter, techFilter, tempBucket, onlyMine, currentUid]);
-
-  const leaderboards = useMemo(
-    () => computeCommunityLeaderboards(filteredTests),
-    [filteredTests]
-  );
 
   const uniqueVenueCount = useMemo(() => {
     const set = new Set((isUnlocked ? tests : displayTeasers).map((t) => t.location));
@@ -126,8 +124,8 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
           </h1>
           <p className="text-sm text-[#475569] dark:text-[#94A3B8] mt-0.5 max-w-2xl">
             {lang === 'no'
-              ? 'Se hvilke fluorfrie vokser, toppinger og steinsliper som vinner på arenaer over hele landet—uten å avsløre utøvere eller private skipar.'
-              : 'Inspect which fluor-free waxes, toppings, and stone grinds win across venues—without ever exposing athletes or private ski IDs.'}
+              ? 'Alles tester og publiserte studier samlet, så du ser hva som virker på føret ditt, og hvor sikkert det er. Utøvere og skinumre deles aldri.'
+              : 'Everyone’s tests and published studies together, so you see what works in your conditions, and how certain it is. Athletes and ski numbers are never shared.'}
           </p>
         </div>
 
@@ -159,6 +157,13 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
           </button>
         </div>
       </div>
+
+      <CommunityInsights
+        tests={isUnlocked ? tests : NO_TESTS}
+        lockedCount={isUnlocked || isDemoMode ? 0 : teasers.length}
+        onStartTest={onStartTest}
+        onOpenMethod={onOpenMethod}
+      />
 
       {/* Status Summary Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -374,7 +379,7 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
                         </td>
                         <td className="py-3 px-4 font-mono tabular-nums text-[#475569] dark:text-[#94A3B8]">
                           {teaser.airTemp !== null ? `${teaser.airTemp}°C` : '—'} ·{' '}
-                          {teaser.humidity !== null ? `${teaser.humidity}%` : '—'} · {teaser.snowType}
+                          {teaser.humidity !== null ? `${teaser.humidity}%` : '—'} · {term(teaser.snowType)}
                         </td>
                         <td className="py-3 px-4 font-mono tabular-nums">{teaser.entryCount}</td>
                         <td className="py-3 px-4 text-right font-mono text-[#D97706] dark:text-[#F59E0B]">
@@ -394,6 +399,9 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
       ) : (
         /* UNLOCKED FULL COMMUNITY INSIGHTS */
         <div className="space-y-6">
+          <h2 className="font-display text-xl font-extrabold tracking-tight pt-2">
+            {tx(`Delte tester (${filteredTests.length})`, `Shared tests (${filteredTests.length})`)}
+          </h2>
           {/* Controls & Filter Bar */}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[240px]">
@@ -443,7 +451,7 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
               </div>
 
               <div className="inline-flex rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-white dark:bg-[#111827] p-0.5 text-xs">
-                {(['ALL', 'COLD', 'MID', 'WARM'] as const).map((b) => (
+                {(['ALL', 'cold', 'middle', 'warm'] as const).map((b) => (
                   <button
                     key={b}
                     type="button"
@@ -456,9 +464,9 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
                   >
                     {b === 'ALL'
                       ? '°C'
-                      : b === 'COLD'
+                      : b === 'cold'
                       ? '≤ -8°'
-                      : b === 'MID'
+                      : b === 'middle'
                       ? '-8..-1°'
                       : '> -1°'}
                   </button>
@@ -487,163 +495,9 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
                 {lang === 'no' ? 'Kun mine delinger' : 'My Shared Tests'}
               </button>
             </div>
-
-            <div className="inline-flex rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-white dark:bg-[#111827] p-0.5 text-xs">
-              <button
-                type="button"
-                onClick={() => setViewMode('leaderboards')}
-                className={`px-3 py-1.5 rounded-md font-bold cursor-pointer ${
-                  viewMode === 'leaderboards'
-                    ? 'bg-[#0066FF] text-white'
-                    : 'text-[#475569] dark:text-[#94A3B8]'
-                }`}
-              >
-                {lang === 'no' ? 'Topplister' : 'Leaderboards'}
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode('feed')}
-                className={`px-3 py-1.5 rounded-md font-bold cursor-pointer ${
-                  viewMode === 'feed'
-                    ? 'bg-[#0066FF] text-white'
-                    : 'text-[#475569] dark:text-[#94A3B8]'
-                }`}
-              >
-                {lang === 'no' ? `Testfeed (${filteredTests.length})` : `Test Feed (${filteredTests.length})`}
-              </button>
-            </div>
           </div>
 
-          {viewMode === 'leaderboards' ? (
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              {/* Top Fluor-Free Waxes & Products */}
-              <Card
-                title={
-                  lang === 'no'
-                    ? 'Vinnende vokser & produkter'
-                    : 'Winning Fluor-Free Waxes & Products'
-                }
-                subtitle={
-                  lang === 'no'
-                    ? 'Rangert på seire og gjennomsnittlig cm-margin i valgt filter'
-                    : 'Ranked by wins and average cm delta in active filter'
-                }
-                noPadding
-              >
-                {leaderboards.topProducts.length === 0 ? (
-                  <div className="p-8 text-center text-xs text-[#475569] dark:text-[#94A3B8]">
-                    {lang === 'no'
-                      ? 'Ingen produkttester matcher filteret ennå.'
-                      : 'No community product tests match this filter yet.'}
-                  </div>
-                ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left border-collapse text-xs">
-                      <thead>
-                        <tr className="border-b border-[#E2E8F0] dark:border-[#1E293B] bg-[#F7F9FC] dark:bg-[#161F30] font-mono text-[11px] text-[#475569] dark:text-[#94A3B8]">
-                          <th className="py-2.5 px-4">{lang === 'no' ? 'Produkt' : 'Product'}</th>
-                          <th className="py-2.5 px-3 text-right">{lang === 'no' ? 'Seire' : 'Wins'}</th>
-                          <th className="py-2.5 px-3 text-right">{lang === 'no' ? 'Snitt cm' : 'Avg cm'}</th>
-                          <th className="py-2.5 px-4 text-right">{lang === 'no' ? 'Snitt °C' : 'Avg °C'}</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-[#E2E8F0] dark:divide-[#1E293B]">
-                        {leaderboards.topProducts.map((row, idx) => (
-                          <tr key={row.label}>
-                            <td className="py-3 px-4">
-                              <div className="font-bold flex items-center gap-1.5">
-                                {idx === 0 && (
-                                  <Trophy size={13} className="text-[#D97706] shrink-0" />
-                                )}
-                                <span>{row.label}</span>
-                              </div>
-                              <div className="font-mono text-[11px] text-[#475569] dark:text-[#94A3B8]">
-                                {row.appearances} {lang === 'no' ? 'tester' : 'tests'} ·{' '}
-                                {row.venues.join(', ')}
-                              </div>
-                            </td>
-                            <td className="py-3 px-3 text-right font-mono font-bold tabular-nums text-[#059669] dark:text-[#10B981]">
-                              {row.wins} ({row.winRate}%)
-                            </td>
-                            <td className="py-3 px-3 text-right font-mono tabular-nums">
-                              +{row.avgDiffCm}
-                            </td>
-                            <td className="py-3 px-4 text-right font-mono tabular-nums text-[#475569] dark:text-[#94A3B8]">
-                              {row.avgTemp !== null ? `${row.avgTemp}°C` : '—'}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </Card>
-
-              {/* Top Stone Grinds & Constructions */}
-              <Card
-                title={
-                  lang === 'no'
-                    ? 'Vinnende steinsliper & konstruksjoner'
-                    : 'Winning Stone Grinds & Constructions'
-                }
-                subtitle={
-                  lang === 'no'
-                    ? 'Anonymiserte glid- og festetester aggregert på slip og konstruksjon'
-                    : 'Anonymized fleet tests aggregated by stone grind and ski construction'
-                }
-                noPadding
-              >
-                {leaderboards.topGrinds.length === 0 ? (
-                  <div className="p-8 text-center text-xs text-[#475569] dark:text-[#94A3B8]">
-                    {lang === 'no'
-                      ? 'Ingen sliptester matcher filteret ennå.'
-                      : 'No community grind tests match this filter yet.'}
-                  </div>
-                ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left border-collapse text-xs">
-                      <thead>
-                        <tr className="border-b border-[#E2E8F0] dark:border-[#1E293B] bg-[#F7F9FC] dark:bg-[#161F30] font-mono text-[11px] text-[#475569] dark:text-[#94A3B8]">
-                          <th className="py-2.5 px-4">{lang === 'no' ? 'Slip / Spec' : 'Grind / Spec'}</th>
-                          <th className="py-2.5 px-3 text-right">{lang === 'no' ? 'Seire' : 'Wins'}</th>
-                          <th className="py-2.5 px-3 text-right">{lang === 'no' ? 'Snitt cm' : 'Avg cm'}</th>
-                          <th className="py-2.5 px-4 text-right">{lang === 'no' ? 'Snitt °C' : 'Avg °C'}</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-[#E2E8F0] dark:divide-[#1E293B]">
-                        {leaderboards.topGrinds.map((row, idx) => (
-                          <tr key={row.label}>
-                            <td className="py-3 px-4">
-                              <div className="font-bold flex items-center gap-1.5">
-                                {idx === 0 && (
-                                  <Layers size={13} className="text-[#0066FF] dark:text-[#00D2FF] shrink-0" />
-                                )}
-                                <span>{row.label}</span>
-                              </div>
-                              <div className="font-mono text-[11px] text-[#475569] dark:text-[#94A3B8]">
-                                {row.appearances} {lang === 'no' ? 'tester' : 'tests'} ·{' '}
-                                {row.venues.join(', ')}
-                              </div>
-                            </td>
-                            <td className="py-3 px-3 text-right font-mono font-bold tabular-nums text-[#059669] dark:text-[#10B981]">
-                              {row.wins} ({row.winRate}%)
-                            </td>
-                            <td className="py-3 px-3 text-right font-mono tabular-nums">
-                              +{row.avgDiffCm}
-                            </td>
-                            <td className="py-3 px-4 text-right font-mono tabular-nums text-[#475569] dark:text-[#94A3B8]">
-                              {row.avgTemp !== null ? `${row.avgTemp}°C` : '—'}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </Card>
-            </div>
-          ) : (
-            /* ANONYMIZED TEST FEED */
+          {/* ANONYMIZED TEST FEED */}
             <div className="space-y-3">
               {filteredTests.length === 0 ? (
                 <Card>
@@ -679,7 +533,7 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
                             {term(t.technique)} ·{' '}
                             {t.airTemp !== null ? `${t.airTemp}°C` : '—'} /{' '}
                             {t.snowTemp !== null ? `${t.snowTemp}°C` : '—'} ·{' '}
-                            {t.humidity !== null ? `${t.humidity}%` : '—'} · {t.snowType}
+                            {t.humidity !== null ? `${t.humidity}%` : '—'} · {term(t.snowType)}
                             {t.isBlindTest ? tx(' · blindtest', ' · blind test') : ''}
                           </div>
                           <div className="text-[11px] text-[#94A3B8]">
@@ -769,7 +623,6 @@ export const CommunityHub: React.FC<CommunityHubProps> = ({
                 })
               )}
             </div>
-          )}
         </div>
       )}
     </div>

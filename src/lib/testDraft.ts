@@ -48,6 +48,37 @@ export function saveTestDraft(draft: Omit<TestDraft, 'savedAt'>): void {
   }
 }
 
+/** Makes a product test ready to run. A test already under way is left alone. */
+export function startProductTest(productCategory: TestDraft['productCategory'], products: string[]): void {
+  const draft = loadTestDraft();
+  if (draft && (draft.results.length || draft.knockout.slots.length || draft.solo?.ids?.length || draft.scanned?.length)) return;
+  if (loadBlindDraft() || products.length < 2) return;
+  const today = new Date().toLocaleDateString('sv-SE');
+  // The place and weather still hold when they were filled in today
+  const known = draft?.date === today ? draft : null;
+  saveTestDraft({
+    mode: 'product',
+    date: today,
+    location: known?.location ?? '',
+    airTemp: known?.airTemp ?? '',
+    snowTemp: known?.snowTemp ?? '',
+    humidity: known?.humidity ?? '',
+    snowType: known?.snowType ?? 'Unknown',
+    grainShape: known?.grainShape ?? null,
+    trackState: known?.trackState ?? null,
+    notes: '',
+    productCategory,
+    results: products.map((product_name, i) => ({
+      id: `res_${Date.now()}_${i}`,
+      product_name,
+      bib: String(i + 1),
+      rank: i + 1,
+      diff_cm: 0,
+    })),
+    knockout: { slots: [], winners: {}, gaps: {} },
+  });
+}
+
 /** Follows a pair that got a new number while a test with it was under way. */
 export function renamePairsInDraft(renamed: RenamedPair[]): void {
   const draft = loadTestDraft();
