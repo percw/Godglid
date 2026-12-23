@@ -20,6 +20,8 @@ const DICTIONARY: Record<string, { en: string; no: string }> = {
   'nav.fleet.short': { en: 'Park', no: 'Park' },
   'nav.history': { en: 'History & Import', no: 'Historikk' },
   'nav.history.short': { en: 'History', no: 'Historikk' },
+  'nav.method': { en: 'Data and method', no: 'Data og metode' },
+  'nav.method.short': { en: 'Data', no: 'Data' },
   'nav.settings': { en: 'Team & Open Source', no: 'Lag & Åpen Kilde' },
   'nav.settings.short': { en: 'Settings', no: 'Oppsett' },
 
