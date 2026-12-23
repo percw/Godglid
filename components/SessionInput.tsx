@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Camera,
   MapPin,
@@ -20,7 +20,7 @@ import {
   User,
   X,
 } from 'lucide-react';
-import { Athlete, Ski, Tester, TestResult, TestSession } from '../types';
+import { Athlete, SavedPlace, Ski, Tester, TestResult, TestSession } from '../types';
 import { useI18n } from '../src/lib/i18n';
 import { productPresets } from '../src/lib/productPresets';
 import { readScannedTable, unknownPairs, type ScannedTable } from '../src/lib/scannedTables';
@@ -28,7 +28,8 @@ import { buildSheetOcrPrompt, ParsedAiSheetResult } from '../src/lib/aiBridgeSer
 import { knockoutResults, setEntrants, type KnockoutState } from '../src/lib/knockout';
 import { EMPTY_SOLO, type SoloResult, type SoloTest } from '../src/lib/soloTest';
 import { loadBlindDraft, loadTestDraft, saveTestDraft } from '../src/lib/testDraft';
-import { fetchLocalWeather } from '../src/lib/weatherService';
+import { fetchPlaceName, fetchWeatherAt, getPosition } from '../src/lib/weatherService';
+import { placeId, placeNear, toSavedPlace, type Coordinates } from '../src/lib/places';
 import { Card } from './Card';
 import { BlindTestRunner } from './BlindTestRunner';
 import { SoloTestPanel } from './SoloTestPanel';
@@ -57,6 +58,9 @@ interface SessionInputProps {
   onShareSessionToCommunity?: (sessionId: string) => void;
   /** Places from earlier tests, suggested while typing. */
   knownPlaces?: string[];
+  /** Places with a position. */
+  places: SavedPlace[];
+  onAddPlace: (place: SavedPlace) => void;
   /** Pairs to test, chosen on the front page. */
   presetSkiIds?: string[];
 }
@@ -80,6 +84,8 @@ export const SessionInput: React.FC<SessionInputProps> = ({
   onShareSessionToCommunity,
   presetSkiIds,
   knownPlaces = [],
+  places,
+  onAddPlace,
 }) => {
   const { lang, t, tx, term } = useI18n();
   const [draft] = useState(loadTestDraft);
@@ -115,16 +121,18 @@ export const SessionInput: React.FC<SessionInputProps> = ({
   const [date, setDate] = useState(() =>
     draftInProgress ? draft.date : new Date().toLocaleDateString('sv-SE')
   );
-  const [location, setLocation] = useState(draft?.location ?? '');
-  const [airTemp, setAirTemp] = useState<string>(draft?.airTemp ?? '');
-  const [snowTemp, setSnowTemp] = useState<string>(draft?.snowTemp ?? '');
-  const [humidity, setHumidity] = useState<string>(draft?.humidity ?? '');
-  const [snowType, setSnowType] = useState(draft?.snowType ?? 'Unknown');
+  // The place and snow from an earlier test today are kept, but not from another day
+  const conditions = draftInProgress || draft?.date === new Date().toLocaleDateString('sv-SE') ? draft : null;
+  const [location, setLocation] = useState(conditions?.location ?? '');
+  const [airTemp, setAirTemp] = useState<string>(conditions?.airTemp ?? '');
+  const [snowTemp, setSnowTemp] = useState<string>(conditions?.snowTemp ?? '');
+  const [humidity, setHumidity] = useState<string>(conditions?.humidity ?? '');
+  const [snowType, setSnowType] = useState(conditions?.snowType ?? 'Unknown');
   const [grainShape, setGrainShape] = useState<TestSession['grain_shape']>(
-    draft?.grainShape ?? null
+    conditions?.grainShape ?? null
   );
   const [trackState, setTrackState] = useState<TestSession['track_state']>(
-    draft?.trackState ?? null
+    conditions?.trackState ?? null
   );
   const [testerName, setTesterName] = useState(myName);
   const [notes, setNotes] = useState(draft?.notes ?? '');
@@ -133,6 +141,22 @@ export const SessionInput: React.FC<SessionInputProps> = ({
 
   // Weather GPS State
   const [gpsLoading, setGpsLoading] = useState(false);
+  /** What the position filled in. */
+  const [here, setHere] = useState<
+    | (Coordinates & {
+        name: string;
+        airTemp: string;
+        humidity: string;
+        /** Not one of the saved places, and precise enough to become one. */
+        isNew: boolean;
+        /** Filled in without a tap, so the test may be from somewhere else. */
+        unasked: boolean;
+      })
+    | null
+  >(null);
+  const latest = useRef({ location, airTemp, humidity });
+  latest.current = { location, airTemp, humidity };
+  const isKnownPlace = (name: string) => places.some((p) => p.id === placeId(name));
   const [statusMessage, setStatusMessage] = useState<{
     type: 'info' | 'error' | 'success';
     text: string;
@@ -203,35 +227,82 @@ export const SessionInput: React.FC<SessionInputProps> = ({
       .sort((a, b) => Number(b.owner_id === myAthleteId) - Number(a.owner_id === myAthleteId));
   }, [skis, results, quickSkiSearch, ownerNames, myAthleteId]);
 
-  const handlePullGpsWeather = async () => {
+  /** Fills in the place and weather where the user stands. Without a tap it only fills empty fields. */
+  const locateTest = async (tapped: boolean) => {
     setGpsLoading(true);
-    setStatusMessage(null);
+    if (tapped) setStatusMessage(null);
     try {
-      const weather = await fetchLocalWeather();
-      if (weather === 'denied') {
-        setStatusMessage({
-          type: 'error',
-          text: tx('Appen fikk ikke tilgang til posisjonen din.', 'The app could not get your position.'),
-        });
+      const position = await getPosition();
+      if (!position) {
+        if (tapped) {
+          setStatusMessage({
+            type: 'error',
+            text: tx('Appen fikk ikke tilgang til posisjonen din.', 'The app could not get your position.'),
+          });
+        }
         return;
       }
-      setAirTemp(weather.airTemp.toFixed(1));
-      if (weather.humidity !== null) setHumidity(String(weather.humidity));
-      setStatusMessage({
-        type: 'success',
-        text: tx(
-          'Hentet lufttemperatur og fuktighet. Mål snøtemperaturen selv.',
-          'Loaded air temperature and humidity. Measure the snow temperature yourself.'
-        ),
-      });
-    } catch {
-      setStatusMessage({
-        type: 'error',
-        text: tx('Fikk ikke kontakt med værtjenesten Open-Meteo.', 'Could not reach the Open-Meteo weather service.'),
-      });
+      const near = placeNear(position, places);
+      const [name, weather] = await Promise.all([
+        near ? near.name : fetchPlaceName(position, lang).catch(() => ''),
+        fetchWeatherAt(position).catch(() => null),
+      ]);
+      // The user may have typed while this was loading
+      const typed = latest.current;
+      // A name the user wrote for this spot is better than the one on the map
+      const keepsName = typed.location.trim() !== '' && (!tapped || (!near && !isKnownPlace(typed.location)));
+      if (!keepsName && name) setLocation(name);
+      const fillsAir = !!weather && (tapped || typed.airTemp === '');
+      const fillsHumidity = weather?.humidity != null && (tapped || typed.humidity === '');
+      if (fillsAir) setAirTemp(weather.airTemp.toFixed(1));
+      if (fillsHumidity) setHumidity(String(weather.humidity));
+      setHere(
+        keepsName && !tapped
+          ? null
+          : {
+              latitude: position.latitude,
+              longitude: position.longitude,
+              name,
+              airTemp: fillsAir ? weather.airTemp.toFixed(1) : '',
+              humidity: fillsHumidity ? String(weather.humidity) : '',
+              // A rough position, as on a computer without GPS, would put the place in the wrong spot
+              isNew: !near && position.accuracy <= 1000,
+              unasked: !tapped,
+            }
+      );
+      if (!tapped) return;
+      setStatusMessage(
+        weather
+          ? {
+              type: 'success',
+              text: name || keepsName
+                ? tx('Hentet sted, lufttemperatur og fuktighet. Mål snøtemperaturen selv.', 'Loaded the place, air temperature and humidity. Measure the snow temperature yourself.')
+                : tx('Hentet lufttemperatur og fuktighet. Skriv inn stedet selv.', 'Loaded air temperature and humidity. Type the place yourself.'),
+            }
+          : {
+              type: 'error',
+              text: tx('Fikk ikke kontakt med værtjenesten Open-Meteo.', 'Could not reach the Open-Meteo weather service.'),
+            }
+      );
     } finally {
       setGpsLoading(false);
     }
+  };
+
+  // Once the browser may use the position, a new test finds its own place and weather
+  useEffect(() => {
+    if (draftInProgress) return;
+    navigator.permissions
+      ?.query({ name: 'geolocation' })
+      .then((permission) => permission.state === 'granted' && locateTest(false))
+      .catch(() => undefined);
+  }, []);
+
+  const isTypedOver = !!here?.unasked && location.trim() !== '' && location !== here.name;
+  const savesPlace = !!here?.isNew && location.trim() !== '' && !isKnownPlace(location) && !isTypedOver;
+  const saveNewPlace = () => {
+    if (here && savesPlace) onAddPlace(toSavedPlace({ ...here, name: location }));
+    setHere(null);
   };
 
   const addSkiToHeat = (ski: Ski) => {
@@ -598,6 +669,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
         results: results.map((r, i) => ({ ...r, rank: i + 1 })),
       };
 
+      saveNewPlace();
       await onSaveSession(session);
       setLastSavedSessionId(session.id);
       clearTest();
@@ -625,6 +697,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
     setStatusMessage(null);
     try {
       const technique = chosenTechnique ?? 'Skate';
+      saveNewPlace();
       await onSaveScanned({
         skis: newPairs.map((id) => ({
           id,
@@ -694,6 +767,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
       notes: [payload.summaryNote, notes.trim()].filter(Boolean).join(' | '),
       results: payload.results,
     };
+    saveNewPlace();
     await onSaveSession(session);
     setLastSavedSessionId(session.id);
   };
@@ -743,6 +817,41 @@ export const SessionInput: React.FC<SessionInputProps> = ({
   const snowLabel = tx('Snøtemperatur', 'Snow temperature');
 
   const placeChips = knownPlaces.slice(0, 4).filter((place) => place !== location);
+
+  const noteButton = 'h-11 px-3.5 rounded-lg border border-[#CBD5E1] dark:border-[#334155] text-sm font-semibold cursor-pointer';
+  const placeNote = isTypedOver && here ? (
+    <div className="flex flex-wrap items-center gap-2 text-sm">
+      <span>{tx(`Er du på ${location.trim()} nå?`, `Are you at ${location.trim()} now?`)}</span>
+      <button type="button" onClick={() => setHere({ ...here, unasked: false })} className={noteButton}>
+        {tx('Ja', 'Yes')}
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          // The weather is from where the user is, not from where the test was
+          // The ruler rounds to half degrees
+          if (Math.abs(parseFloat(airTemp) - parseFloat(here.airTemp)) <= 0.25) setAirTemp('');
+          if (humidity === here.humidity) setHumidity('');
+          setHere(null);
+        }}
+        className={noteButton}
+      >
+        {tx('Nei, fjern været', 'No, remove the weather')}
+      </button>
+    </div>
+  ) : savesPlace && here ? (
+    <div className="flex flex-wrap items-center gap-2 text-sm">
+      <span>
+        {tx(`${location.trim()} blir lagret med posisjonen din, så appen kjenner det igjen.`, `${location.trim()} will be saved with your position, so the app knows it next time.`)}{' '}
+        <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className="underline">
+          {tx('Kartdata © OpenStreetMap', 'Map data © OpenStreetMap')}
+        </a>
+      </span>
+      <button type="button" onClick={() => setHere({ ...here, isNew: false })} className={noteButton}>
+        {tx('Ikke lagre stedet', 'Do not save the place')}
+      </button>
+    </div>
+  ) : null;
 
   const techniqueChooser = (current: Ski['technique']) => (
     <div className="mb-3 flex flex-wrap items-center gap-2">
@@ -812,12 +921,12 @@ export const SessionInput: React.FC<SessionInputProps> = ({
 
           <button
             type="button"
-            onClick={handlePullGpsWeather}
+            onClick={() => locateTest(true)}
             disabled={gpsLoading}
             className="h-10 px-3.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-white dark:bg-[#111827] hover:border-[#0066FF]/50 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
           >
             {gpsLoading ? <Loader2 size={14} className="animate-spin" /> : <MapPin size={14} />}
-            {tx('Hent vær', 'GPS Weather')}
+            {tx('Hent sted og vær', 'Get place and weather')}
           </button>
         </div>
       </div>
@@ -922,6 +1031,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
               className="w-full h-10 px-3 rounded-lg bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B]"
             />
           </div>
+          {placeNote && <div className="col-span-2 sm:order-last sm:col-span-full">{placeNote}</div>}
           {location === '' && placeChips.length > 0 && (
             <div className="sm:hidden col-span-2 flex gap-2 overflow-x-auto no-scrollbar">
               {placeChips.map((place) => (
@@ -1718,15 +1828,15 @@ export const SessionInput: React.FC<SessionInputProps> = ({
                   {temperatureRuler(label, value, set, set === setSnowTemp ? snowStart : -5)}
                 </div>
               ))}
-              {airTemp === '' && (
+              {(airTemp === '' || location === '') && (
                 <button
                   type="button"
-                  onClick={handlePullGpsWeather}
+                  onClick={() => locateTest(true)}
                   disabled={gpsLoading}
                   className="w-full h-12 rounded-xl border border-[#CBD5E1] dark:border-[#334155] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
                 >
                   {gpsLoading ? <Loader2 size={18} className="animate-spin" /> : <MapPin size={18} />}
-                  {tx('Hent lufttemperaturen her', 'Get the air temperature here')}
+                  {tx('Hent sted og vær her', 'Get place and weather here')}
                 </button>
               )}
               <label className="block space-y-1.5">
@@ -1738,6 +1848,7 @@ export const SessionInput: React.FC<SessionInputProps> = ({
                   className="w-full h-12 px-3 rounded-xl bg-white dark:bg-[#111827] border border-[#CBD5E1] dark:border-[#334155] text-base"
                 />
               </label>
+              {placeNote}
               {location === '' && placeChips.length > 0 && (
                 <div className="flex flex-wrap gap-2">
                   {placeChips.map((place) => (

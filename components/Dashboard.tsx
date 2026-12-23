@@ -11,7 +11,7 @@ import {
   BarChart3,
   GitBranch,
 } from 'lucide-react';
-import { Ski, TestSession } from '../types';
+import { Ski, TestSession, SavedPlace } from '../types';
 import { Card } from './Card';
 import type { RacePlanRequest } from '../src/lib/racePlan';
 import { TodayPanel } from './TodayPanel';
@@ -35,6 +35,9 @@ interface DashboardProps {
   onOpenRaceLab: () => void;
   onOpenNewTest: (skiIds?: string[]) => void;
   onPlanRace: (request: RacePlanRequest) => void;
+  places: SavedPlace[];
+  onAddPlace: (place: SavedPlace) => void;
+  onRemovePlace: (place: SavedPlace) => void;
   isDark?: boolean;
 }
 
@@ -50,6 +53,9 @@ export const Dashboard: React.FC<DashboardProps> = ({
   onOpenRaceLab,
   onOpenNewTest,
   onPlanRace,
+  places,
+  onAddPlace,
+  onRemovePlace,
   isDark = false,
 }) => {
   const { tx, term } = useI18n();
@@ -265,7 +271,16 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
   return (
     <div className="space-y-6">
-      <TodayPanel skis={skis} sessions={sessions} onSelectSki={onSelectSki} onStartTest={onOpenNewTest} onPlanRace={onPlanRace} />
+      <TodayPanel
+        skis={skis}
+        sessions={sessions}
+        onSelectSki={onSelectSki}
+        onStartTest={onOpenNewTest}
+        onPlanRace={onPlanRace}
+        places={places}
+        onAddPlace={onAddPlace}
+        onRemovePlace={onRemovePlace}
+      />
       <SkiMap skis={skis} sessions={sessions} onSelectSki={onSelectSki} />
       <GroupRanking skis={allSkis} sessions={allSessions} />
 

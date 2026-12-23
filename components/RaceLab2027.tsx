@@ -16,9 +16,10 @@ import {
   Wind,
   RefreshCw,
   Briefcase,
+  Plus,
   Wrench,
 } from 'lucide-react';
-import { Athlete, Ski, TeamProfile, TestSession } from '../types';
+import { Athlete, SavedPlace, Ski, TeamProfile, TestSession } from '../types';
 import {
   VENUE_PRESETS,
   RacePredictionParams,
@@ -32,6 +33,7 @@ import {
 import { useI18n } from '../src/lib/i18n';
 import { buildRaceStrategyPrompt } from '../src/lib/aiBridgeService';
 import { Card } from './Card';
+import { PlaceAdder } from './PlaceAdder';
 import { RangeSlider } from './RangeSlider';
 import { AiBridgeModal } from './AiBridgeModal';
 
@@ -44,6 +46,9 @@ interface RaceLab2027Props {
   onSelectSki: (id: string) => void;
   onCompareSkis: (ids: string[]) => void;
   onPackTopSkisToBag?: (payload: { venue: string; raceDate: string; skiIds: string[] }) => void;
+  places: SavedPlace[];
+  onAddPlace: (place: SavedPlace) => void;
+  onRemovePlace: (place: SavedPlace) => void;
   presetConditions?: {
     location: string;
     airTemp: number | null;
@@ -61,9 +66,13 @@ export const RaceLab2027: React.FC<RaceLab2027Props> = ({
   onSelectSki,
   onCompareSkis,
   onPackTopSkisToBag,
+  places,
+  onAddPlace,
+  onRemovePlace,
   presetConditions,
 }) => {
   const { lang, t, tx, term } = useI18n();
+  const [addingPlace, setAddingPlace] = useState(false);
   const [aiBriefOpen, setAiBriefOpen] = useState(false);
   const [params, setParams] = useState<RacePredictionParams>({
     venuePresetId: 'falun-2027',
@@ -99,10 +108,15 @@ export const RaceLab2027: React.FC<RaceLab2027Props> = ({
     [params, selectedAthleteId, lang]
   );
 
-  const activePreset = useMemo(
-    () => VENUE_PRESETS.find((v) => v.id === params.venuePresetId) || VENUE_PRESETS[0],
-    [params.venuePresetId]
-  );
+  const ownPlace =
+    params.venuePresetId === 'custom' ? places.find((p) => p.name === params.customVenue) : undefined;
+  const activePreset = useMemo(() => {
+    const preset = VENUE_PRESETS.find((v) => v.id === params.venuePresetId) || VENUE_PRESETS[0];
+    if (preset.id !== 'custom') return preset;
+    const name = params.customVenue || tx('Annet sted', 'Other venue');
+    return ownPlace ? { ...preset, name, lat: ownPlace.latitude, lon: ownPlace.longitude } : { ...preset, name };
+  }, [params.venuePresetId, params.customVenue, ownPlace, lang]);
+  const hasForecast = activePreset.id !== 'custom' || !!ownPlace;
 
   useEffect(() => {
     if (!presetConditions) return;
@@ -125,19 +139,30 @@ export const RaceLab2027: React.FC<RaceLab2027Props> = ({
   // Fetch live hourly Open-Meteo forecast whenever the venue preset changes
   useEffect(() => {
     let cancelled = false;
-    if (activePreset.id === 'custom') {
+    if (!hasForecast) {
       setForecast(null);
       setForecastError(null);
+      setForecastLoading(false);
       return;
     }
     setForecastLoading(true);
     setForecastError(null);
     setSelectedDayIdx(0);
     setSelectedSlotIso(null);
+    setForecast(null);
 
-    fetchVenueHourlyForecast(activePreset.id, activePreset.lat, activePreset.lon)
+    const cacheId = ownPlace ? `here_${ownPlace.latitude}_${ownPlace.longitude}` : activePreset.id;
+    fetchVenueHourlyForecast(cacheId, activePreset.lat, activePreset.lon)
       .then((res) => {
-        if (!cancelled) setForecast(res);
+        if (cancelled) return;
+        setForecast(res);
+        // The user's own place has no usual conditions to start from, so start from the forecast
+        const now = new Date().toLocaleString('sv-SE').replace(' ', 'T');
+        const day = res.days.findIndex((d) => d.slots.some((s) => s.isoTime >= now));
+        if (ownPlace && day >= 0) {
+          setSelectedDayIdx(day);
+          applyForecastSlot(res.days[day].slots.find((s) => s.isoTime >= now)!);
+        }
       })
       .catch((err) => {
         if (!cancelled) {
@@ -151,7 +176,7 @@ export const RaceLab2027: React.FC<RaceLab2027Props> = ({
     return () => {
       cancelled = true;
     };
-  }, [activePreset.id, activePreset.lat, activePreset.lon]);
+  }, [activePreset.id, activePreset.lat, activePreset.lon, hasForecast]);
 
   const applyForecastSlot = (slot: HourlyForecastSlot) => {
     setSelectedSlotIso(slot.isoTime);
@@ -164,6 +189,9 @@ export const RaceLab2027: React.FC<RaceLab2027Props> = ({
       trackState: slot.derivedTrack,
     }));
   };
+
+  const selectOwnPlace = (place: SavedPlace) =>
+    setParams((prev) => ({ ...prev, venuePresetId: 'custom', customVenue: place.name }));
 
   const handleSelectPreset = (presetId: string) => {
     const preset = VENUE_PRESETS.find((v) => v.id === presetId);
@@ -215,6 +243,14 @@ export const RaceLab2027: React.FC<RaceLab2027Props> = ({
         : 'All Athletes'
       : athletes.find((a) => a.id === selectedAthleteId)?.name || tx('Valgt utøver', 'Selected Athlete');
 
+  const venueTitle =
+    activePreset.id === 'custom' ? activePreset.name : `${activePreset.name} (${activePreset.country[lang]})`;
+  const venueChip = (active: boolean) =>
+    `h-9 px-3.5 rounded-lg text-xs font-semibold border transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 cursor-pointer ${
+      active
+        ? 'bg-[#0E1726] dark:bg-[#00D2FF] text-white dark:text-[#0B0F17] border-[#0E1726] dark:border-[#00D2FF]'
+        : 'bg-white dark:bg-[#111827] text-[#475569] dark:text-[#94A3B8] border-[#E2E8F0] dark:border-[#1E293B] hover:border-[#0066FF]/50'
+    }`;
   const activeForecastDay = forecast?.days[selectedDayIdx] || forecast?.days[0] || null;
 
   return (
@@ -280,10 +316,7 @@ export const RaceLab2027: React.FC<RaceLab2027Props> = ({
         <AiBridgeModal
           mode="strategy"
           promptText={buildRaceStrategyPrompt({
-            venue:
-              params.venuePresetId === 'custom' && params.customVenue
-                ? params.customVenue
-                : activePreset.name,
+            venue: activePreset.name,
             airTemp: params.airTemp,
             snowTemp: params.snowTemp,
             humidity: params.humidity,
@@ -310,39 +343,69 @@ export const RaceLab2027: React.FC<RaceLab2027Props> = ({
       {/* Venue Preset Strip */}
       <div className="no-print space-y-2">
         <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
-          {VENUE_PRESETS.map((v) => {
+          <button
+            type="button"
+            aria-expanded={addingPlace}
+            onClick={() => setAddingPlace((open) => !open)}
+            className="h-9 px-3.5 rounded-lg text-xs font-semibold border border-[#0066FF]/40 bg-[#0066FF]/10 text-[#0066FF] dark:text-[#00D2FF] whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Plus size={14} /> {tx('Legg til sted', 'Add a place')}
+          </button>
+          {places.map((place) => (
+            <button
+              key={place.id}
+              type="button"
+              aria-pressed={place === ownPlace}
+              onClick={() => selectOwnPlace(place)}
+              className={venueChip(place === ownPlace)}
+            >
+              {place.name}
+            </button>
+          ))}
+          {VENUE_PRESETS.filter((v) => v.id !== 'custom' || (params.venuePresetId === 'custom' && !ownPlace)).map((v) => {
             const active = v.id === params.venuePresetId;
             return (
               <button
                 key={v.id}
                 type="button"
                 onClick={() => handleSelectPreset(v.id)}
-                className={`h-9 px-3.5 rounded-lg text-xs font-semibold border transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 cursor-pointer ${
-                  active
-                    ? 'bg-[#0E1726] dark:bg-[#00D2FF] text-white dark:text-[#0B0F17] border-[#0E1726] dark:border-[#00D2FF]'
-                    : 'bg-white dark:bg-[#111827] text-[#475569] dark:text-[#94A3B8] border-[#E2E8F0] dark:border-[#1E293B] hover:border-[#0066FF]/50'
-                }`}
+                className={venueChip(active)}
               >
                 {v.id === 'falun-2027' && <Trophy size={13} />}
-                {v.id === 'custom' ? tx('Annet sted', 'Other venue') : v.name.split('—')[0].trim()}
+                {(active ? activePreset : v).name.split('—')[0].trim()}
               </button>
             );
           })}
         </div>
+        {addingPlace && (
+          <Card>
+            <PlaceAdder
+              places={places}
+              onAdd={(place) => {
+                onAddPlace(place);
+                selectOwnPlace(place);
+                setAddingPlace(false);
+              }}
+              onRemove={onRemovePlace}
+            />
+          </Card>
+        )}
 
         {/* Selected Venue Context Strip */}
         <div className="px-4 py-3 rounded-xl bg-white dark:bg-[#111827] border border-[#E2E8F0] dark:border-[#1E293B] flex flex-col md:flex-row md:items-center justify-between gap-2 text-xs">
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
             <span className="font-bold text-[#0E1726] dark:text-[#F1F5F9] inline-flex items-center gap-1.5">
               <Mountain size={14} className="text-[#0066FF] dark:text-[#00D2FF]" />
-              {activePreset.id === 'custom'
-                ? params.customVenue || tx('Annet sted', 'Other venue')
-                : `${activePreset.name} (${activePreset.country[lang]})`}
+              {venueTitle}
             </span>
-            <span className="text-[#94A3B8]">·</span>
-            <span className="font-mono text-[#475569] dark:text-[#94A3B8]">
-              {activePreset.elevationM}m
-            </span>
+            {activePreset.id !== 'custom' && (
+              <>
+                <span className="text-[#94A3B8]">·</span>
+                <span className="font-mono text-[#475569] dark:text-[#94A3B8]">
+                  {activePreset.elevationM}m
+                </span>
+              </>
+            )}
             {activePreset.eventTag && (
               <>
                 <span className="text-[#94A3B8]">·</span>
@@ -356,7 +419,7 @@ export const RaceLab2027: React.FC<RaceLab2027Props> = ({
         </div>
 
         {/* Live Hourly Open-Meteo Venue Forecast Strip */}
-        {activePreset.id !== 'custom' && (
+        {hasForecast && (
           <div className="p-4 rounded-xl bg-white dark:bg-[#111827] border border-[#E2E8F0] dark:border-[#1E293B] space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div className="flex items-center gap-2">
@@ -506,7 +569,7 @@ export const RaceLab2027: React.FC<RaceLab2027Props> = ({
                 </div>
               )}
 
-              {params.venuePresetId === 'custom' && (
+              {params.venuePresetId === 'custom' && !ownPlace && (
                 <div>
                   <label className="block text-xs font-semibold text-[#475569] dark:text-[#94A3B8] mb-1.5">
                     {tx('Eget sted (valgfritt)', 'Your venue (optional)')}
@@ -933,9 +996,7 @@ export const RaceLab2027: React.FC<RaceLab2027Props> = ({
               {tx('GodGlid · Plan for renndagen', 'GodGlid · Race day plan')}
             </div>
             <h1 className="font-display text-2xl font-extrabold mt-1">
-              {activePreset.id === 'custom'
-                ? params.customVenue || tx('Annet sted', 'Other venue')
-                : `${activePreset.name} (${activePreset.country[lang]})`}
+              {venueTitle}
             </h1>
             <div className="text-xs font-mono mt-1">
               {tx('Lag: ', 'Team: ')}{teamProfile?.name || tx('Smørelaget', 'Service Team')} {tx('· Utøver: ', '· Athlete: ')}{athleteLabel} {tx('· Skrevet ut:', '· Printed:')}{' '}

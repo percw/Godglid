@@ -122,6 +122,16 @@ test('decimals survive a round trip through a Norwegian sheet', async () => {
   }
 });
 
+test('places and their positions are stored in the sheet', async () => {
+  const base = await seed([session('s1')]);
+  const places = [{ id: 'sjusjøen', name: 'Sjusjøen', latitude: 61.153, longitude: 10.69 }];
+  await mergeAndSyncToSheet('token', 'sheet', new Set(['CONFIG']), base, {
+    ...base,
+    teamProfile: { ...base.teamProfile, places },
+  });
+  assert.deepEqual((await loadWorkspaceFromSheet('token', 'sheet')).teamProfile.places, places);
+});
+
 test('values typed by hand in the sheet are understood', async () => {
   await seed([session('s1')]);
   const row = sheets.tabs.get(SHEET_TABS.SESSIONS)![1];

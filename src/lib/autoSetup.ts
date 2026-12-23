@@ -74,6 +74,7 @@ export function addMissingRecords(sheet: WorkspaceData, unclaimed: WorkspaceData
     teamProfile: {
       ...sheet.teamProfile,
       raceBags: union(sheet.teamProfile.raceBags || [], local.teamProfile.raceBags || []),
+      places: union(sheet.teamProfile.places || [], local.teamProfile.places || []),
     },
     athletes: union(sheet.athletes, local.athletes),
     testers: union(sheet.testers, local.testers),

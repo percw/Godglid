@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Briefcase, Loader2, MapPin, Plus, Search } from 'lucide-react';
-import type { Ski, TestSession } from '../types';
+import { Briefcase, Loader2, MapPin, Plus } from 'lucide-react';
+import type { SavedPlace, Ski, TestSession } from '../types';
 import { useI18n } from '../src/lib/i18n';
 import {
   bestKickWax,
@@ -16,13 +16,13 @@ import {
 import {
   fetchLocalWeather,
   fetchPlaceForecast,
-  searchPlaces,
   type DayForecast,
   type ForecastPlace,
 } from '../src/lib/weatherService';
 import type { RacePlanRequest } from '../src/lib/racePlan';
 import { Badge } from './Badge';
 import { Card } from './Card';
+import { PlaceAdder } from './PlaceAdder';
 import { RangeSlider } from './RangeSlider';
 
 interface TodayPanelProps {
@@ -31,11 +31,14 @@ interface TodayPanelProps {
   onSelectSki: (id: string) => void;
   onStartTest: (skiIds?: string[]) => void;
   onPlanRace: (request: RacePlanRequest) => void;
+  places: SavedPlace[];
+  onAddPlace: (place: SavedPlace) => void;
+  onRemovePlace: (place: SavedPlace) => void;
 }
 
 const clampTemp = (t: number) => Math.min(10, Math.max(-25, Math.round(t)));
 
-export const TodayPanel: React.FC<TodayPanelProps> = ({ skis, sessions, onSelectSki, onStartTest, onPlanRace }) => {
+export const TodayPanel: React.FC<TodayPanelProps> = ({ skis, sessions, onSelectSki, onStartTest, onPlanRace, places, onAddPlace, onRemovePlace }) => {
   const { lang, tx } = useI18n();
   const latest = useMemo(
     () => [...sessions].filter((s) => sessionTemp(s) !== null).sort((a, b) => b.date.localeCompare(a.date))[0],
@@ -52,8 +55,6 @@ export const TodayPanel: React.FC<TodayPanelProps> = ({ skis, sessions, onSelect
   const [chosenStart, setChosenStart] = useState<{ dateKey: string; hour?: string } | null>(null);
   const [placeName, setPlaceName] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
-  const [query, setQuery] = useState('');
-  const [places, setPlaces] = useState<Awaited<ReturnType<typeof searchPlaces>>>([]);
 
   const showForecast = (result: Awaited<ReturnType<typeof fetchPlaceForecast>>) => {
     setForecast(result?.days ?? []);
@@ -128,22 +129,6 @@ export const TodayPanel: React.FC<TodayPanelProps> = ({ skis, sessions, onSelect
     }
   };
 
-  const findPlaces = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (query.trim().length < 2) return;
-    setLoading(true);
-    setWeatherNote('');
-    try {
-      const found = await searchPlaces(query.trim(), lang);
-      setPlaces(found);
-      if (found.length === 0) setWeatherNote(tx('Fant ikke stedet. Prøv nærmeste by.', 'Place not found. Try the nearest town.'));
-    } catch {
-      setWeatherNote(tx('Fikk ikke søkt etter steder nå.', 'Could not search for places right now.'));
-    } finally {
-      setLoading(false);
-    }
-  };
-
   const choosePlace = async ({ name, latitude, longitude }: ForecastPlace) => {
     setLoading(true);
     setWeatherNote('');
@@ -151,8 +136,6 @@ export const TodayPanel: React.FC<TodayPanelProps> = ({ skis, sessions, onSelect
       const firstDay = showForecast(await fetchPlaceForecast({ name, latitude, longitude }));
       if (firstDay) setChosenTemp(clampTemp(firstDay.airTemp));
       setSearchOpen(false);
-      setPlaces([]);
-      setQuery('');
     } catch {
       setWeatherNote(tx('Fikk ikke hentet været der.', 'Could not load the weather there.'));
     } finally {
@@ -272,36 +255,37 @@ export const TodayPanel: React.FC<TodayPanelProps> = ({ skis, sessions, onSelect
           onClick={() => setSearchOpen((open) => !open)}
           className="h-11 px-4 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
         >
-          <Search size={16} /> {tx('Et annet sted', 'Another place')}
+          <Plus size={16} /> {tx('Legg til sted', 'Add a place')}
         </button>
       </div>
       {searchOpen && (
-        <div className="mt-3 space-y-2">
-          <form onSubmit={findPlaces} className="flex gap-2">
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              aria-label={tx('Søk etter sted', 'Search for a place')}
-              placeholder={tx('Stedet du skal gå', 'Where you will ski')}
-              className="flex-1 min-w-0 h-11 px-3 rounded-lg bg-[#F7F9FC] dark:bg-[#161F30] border border-[#E2E8F0] dark:border-[#1E293B]"
-            />
+        <div className="mt-3">
+          <PlaceAdder
+            places={places}
+            onAdd={(place) => {
+              onAddPlace(place);
+              choosePlace(place);
+            }}
+            onRemove={onRemovePlace}
+          />
+        </div>
+      )}
+      {places.length > 0 && !searchOpen && (
+        <div className="mt-3 flex gap-2 overflow-x-auto no-scrollbar">
+          {places.map((place) => (
             <button
-              type="submit"
-              disabled={loading}
-              className="h-11 px-4 rounded-lg bg-[#0066FF] text-white text-sm font-bold cursor-pointer disabled:opacity-60"
-            >
-              {tx('Søk', 'Search')}
-            </button>
-          </form>
-          {places.map((p) => (
-            <button
-              key={`${p.latitude}_${p.longitude}`}
+              key={place.id}
               type="button"
-              onClick={() => choosePlace(p)}
-              className="w-full min-h-11 px-3 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] text-left text-sm cursor-pointer"
+              aria-pressed={placeName === place.name}
+              onClick={() => choosePlace(place)}
+              disabled={loading}
+              className={`h-10 px-3.5 shrink-0 rounded-lg border text-sm font-semibold cursor-pointer ${
+                placeName === place.name
+                  ? 'border-[#0066FF] dark:border-[#00D2FF] bg-[#0066FF]/5 dark:bg-[#00D2FF]/10'
+                  : 'border-[#E2E8F0] dark:border-[#1E293B]'
+              }`}
             >
-              <strong>{p.name}</strong> {p.region}
+              {place.name}
             </button>
           ))}
         </div>
