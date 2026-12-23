@@ -1,3 +1,5 @@
+import type { Topic } from './evidence';
+
 /**
  * Puts tests with different measurements side by side without inventing results.
  * The share of opponents beaten works for every test. A distance is only given when it was measured,
@@ -23,6 +25,8 @@ export interface ReferenceTest {
   id: string;
   title: string | LocalText;
   kind: TestKind;
+  /** What was compared. Tests with a topic and a temperature count in the community insight. */
+  topic?: Topic;
   measure: Measure;
   /** Metres glided: the timed stretch, or how far the best one went. */
   glideM?: number;

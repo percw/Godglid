@@ -100,7 +100,7 @@ import {
 import { mergeWorkspace, WorkspaceData } from './src/lib/workspaceMerge';
 import { addPlace, loadDevicePlaces, saveDevicePlaces } from './src/lib/places';
 import { claimLocalWorkspace, describeMe, renamePairs, separatePairs } from './src/lib/people';
-import { loadTestDraft, renamePairsInDraft } from './src/lib/testDraft';
+import { startProductTest, loadTestDraft, renamePairsInDraft } from './src/lib/testDraft';
 import { buildRacePlan, type RacePlanRequest } from './src/lib/racePlan';
 import {
   clearLocalWorkspace,
@@ -2051,6 +2051,11 @@ const App: React.FC = () => {
                 });
               }}
               onGoToLogger={() => setActiveTab('input')}
+              onStartTest={(topic, names) => {
+                if (topic !== 'Grind' && topic !== 'Kick') startProductTest(topic, names);
+                setActiveTab('input');
+              }}
+              onOpenMethod={() => setActiveTab('method')}
               onSignInGoogle={async () => {
                 await handleGoogleSignIn();
               }}

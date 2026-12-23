@@ -107,8 +107,11 @@ export function buildAnonymizedCommunityPayload(
     const construction = sanitizeText(ski?.construction, 40) || null;
     const structure = sanitizeText(res.structure || ski?.structure, 60) || null;
 
+    const kickWax = [res.kick_base, res.kick_middle, res.kick_top].map((l) => l?.trim()).filter(Boolean).join(' + ');
     let label: string;
-    if (isProduct) {
+    if (!isProduct && session.protocol === 'Kick' && kickWax) {
+      label = sanitizeText(kickWax, 90);
+    } else if (isProduct) {
       label = sanitizeText(
         res.product_name || res.topping || res.wax || `Product ${idx + 1}`,
         90,
@@ -402,99 +405,6 @@ export async function deleteOwnCommunityTest(testId: string): Promise<void> {
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, `communityTests/${testId}`);
   }
-}
-
-export interface CommunityLeaderboardRow {
-  label: string;
-  category: 'Product' | 'Grind';
-  wins: number;
-  appearances: number;
-  winRate: number;
-  avgDiffCm: number;
-  avgTemp: number | null;
-  venues: string[];
-}
-
-export function computeCommunityLeaderboards(tests: CommunityTest[]): {
-  topProducts: CommunityLeaderboardRow[];
-  topGrinds: CommunityLeaderboardRow[];
-} {
-  const productMap = new Map<
-    string,
-    { wins: number; appearances: number; diffSum: number; temps: number[]; venues: Set<string> }
-  >();
-  const grindMap = new Map<
-    string,
-    { wins: number; appearances: number; diffSum: number; temps: number[]; venues: Set<string> }
-  >();
-
-  tests.forEach((t) => {
-    if (t.protocol === 'Kick') return; // These lists rank glide
-    const isProduct = t.sessionType === 'Product';
-    t.entries.forEach((entry) => {
-      if (isProduct) {
-        const key = entry.label.trim();
-        if (!key) return;
-        const cur = productMap.get(key) || {
-          wins: 0,
-          appearances: 0,
-          diffSum: 0,
-          temps: [],
-          venues: new Set<string>(),
-        };
-        cur.appearances += 1;
-        if (entry.rank === 1) cur.wins += 1;
-        cur.diffSum += entry.diffCm || 0;
-        if (typeof t.airTemp === 'number') cur.temps.push(t.airTemp);
-        cur.venues.add(t.location);
-        productMap.set(key, cur);
-      } else {
-        const grindKey = entry.grind
-          ? `${entry.grind}${entry.construction && entry.construction !== 'Unknown' ? ` (${entry.construction})` : ''}`
-          : entry.label;
-        if (!grindKey) return;
-        const cur = grindMap.get(grindKey) || {
-          wins: 0,
-          appearances: 0,
-          diffSum: 0,
-          temps: [],
-          venues: new Set<string>(),
-        };
-        cur.appearances += 1;
-        if (entry.rank === 1) cur.wins += 1;
-        cur.diffSum += entry.diffCm || 0;
-        if (typeof t.airTemp === 'number') cur.temps.push(t.airTemp);
-        cur.venues.add(t.location);
-        grindMap.set(grindKey, cur);
-      }
-    });
-  });
-
-  const toRows = (
-    map: typeof productMap,
-    category: 'Product' | 'Grind'
-  ): CommunityLeaderboardRow[] =>
-    Array.from(map.entries())
-      .map(([label, v]) => ({
-        label,
-        category,
-        wins: v.wins,
-        appearances: v.appearances,
-        winRate: v.appearances > 0 ? Math.round((v.wins / v.appearances) * 100) : 0,
-        avgDiffCm: v.appearances > 0 ? Math.round((v.diffSum / v.appearances) * 10) / 10 : 0,
-        avgTemp:
-          v.temps.length > 0
-            ? Math.round((v.temps.reduce((a, b) => a + b, 0) / v.temps.length) * 10) / 10
-            : null,
-        venues: Array.from(v.venues).slice(0, 4),
-      }))
-      .sort((a, b) => b.wins - a.wins || a.avgDiffCm - b.avgDiffCm || b.appearances - a.appearances)
-      .slice(0, 15);
-
-  return {
-    topProducts: toRows(productMap, 'Product'),
-    topGrinds: toRows(grindMap, 'Grind'),
-  };
 }
 
 /**

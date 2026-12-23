@@ -71,8 +71,9 @@ export const DataMethod: React.FC<{ onNewTest: () => void }> = ({ onNewTest }) =
     setStoreFailed(!saveOwnReferenceTests(tests));
   };
 
-  const behind = (row: ComparedEntry): string => {
+  const behind = (row: ComparedEntry, allTied: boolean): string => {
     const { distance } = row;
+    if (allTied) return tx('Likt', 'Tied');
     if (row.place === 1) return tx('Best', 'Best');
     if (!distance) return tx(`Nr. ${row.place}`, `No. ${row.place}`);
     if (distance.basis === 'measured') return tx(`${number(distance.low, 1)} cm bak`, `${number(distance.low, 1)} cm behind`);
@@ -232,9 +233,10 @@ export const DataMethod: React.FC<{ onNewTest: () => void }> = ({ onNewTest }) =
                     <li key={i} className="py-2.5">
                       <div className="flex items-baseline justify-between gap-3 text-sm">
                         <span className="font-bold min-w-0">
-                          {row.place}. {local(row.entry.name)}
+                          {rows.some((r) => r.place > 1) && `${row.place}. `}
+                          {local(row.entry.name)}
                         </span>
-                        <span className="font-bold tabular-nums text-right">{behind(row)}</span>
+                        <span className="font-bold tabular-nums text-right">{behind(row, rows.every((r) => r.place === 1))}</span>
                       </div>
                       <div className={`flex items-baseline justify-between gap-3 text-xs ${MUTED}`}>
                         <span>
@@ -330,6 +332,13 @@ export const DataMethod: React.FC<{ onNewTest: () => void }> = ({ onNewTest }) =
               ),
             ],
             [
+              tx('Slik slår vi sammen tester i fellesskapet', 'How we combine tests in the community'),
+              tx(
+                'Hver test deles opp i dueller mellom det som var med. En duell blir vunnet eller lik, uansett om den ble målt i cm, sekunder eller bare rekkefølge. Så regner vi ut hvem som er sterkest når vi tar hensyn til hvem de møtte (Bradley-Terry). Produkter som aldri har møttes, heller ikke via andre, blir ikke rangert mot hverandre. Hver person eller studie har én stemme per føre. Vi sier «tydelig» først ved 97,5 % sannsynlighet, og bare med minst tre tester fra tre kilder. I prøver med oppdiktede produkter som var helt like, kåret metoden en tydelig vinner i omtrent 5 av 100 tilfeller eller færre.',
+                'Every test is split into duels between what took part. A duel is won or tied, whether it was measured in cm, seconds or just order. Then we work out who is strongest, given who they met (Bradley-Terry). Products that never met, not even through others, are not ranked against each other. Each person or study has one vote per condition. We say “clear” only at 97.5% probability, and only with at least three tests from three sources. In trials with invented products that were exactly equal, the method named a clear winner in about 5 of 100 cases or fewer.'
+              ),
+            ],
+            [
               tx('Sammenlign helst innenfor én test', 'Compare within one test first'),
               tx(
                 'Snø, fart og bakke er forskjellig fra test til test. Anslagene viser størrelsen på forskjellen, ikke et resultat du kan vente i sporet. De brukes ikke når GodGlid anbefaler ski.',
@@ -368,6 +377,7 @@ const AddTest: React.FC<{ onAdd: (test: ReferenceTest) => void }> = ({ onAdd }) 
   const { tx, term } = useI18n();
   const [title, setTitle] = useState('');
   const [kind, setKind] = useState<TestKind>('Glide');
+  const [glideTopic, setGlideTopic] = useState<'Paraffin' | 'Topping'>('Paraffin');
   const [measure, setMeasure] = useState<Measure>('rank');
   const [glide, setGlide] = useState('');
   const [air, setAir] = useState('');
@@ -410,6 +420,7 @@ const AddTest: React.FC<{ onAdd: (test: ReferenceTest) => void }> = ({ onAdd }) 
       id: `own-${Date.now()}`,
       title: title.trim() || tx('Min test', 'My test'),
       kind,
+      topic: kind === 'Glide' ? glideTopic : kind,
       measure,
       glideM: needsLength && glideM && glideM > 0 ? glideM : undefined,
       airTemp: toNumber(air),
@@ -421,7 +432,7 @@ const AddTest: React.FC<{ onAdd: (test: ReferenceTest) => void }> = ({ onAdd }) 
   return (
     <Card
       title={tx('Legg til test', 'Add a test')}
-      subtitle={tx('Lagres bare på denne enheten. Den deles ikke og havner ikke i arket ditt.', 'Saved on this device only. It is not shared and does not go into your sheet.')}
+      subtitle={tx('Lagres bare på denne enheten. Med temperatur teller den også i innsikten du ser i fellesskapet. Den deles ikke.', 'Saved on this device only. With a temperature it also counts in the community insight you see. It is not shared.')}
     >
       <form onSubmit={submit} className="space-y-4 max-w-2xl">
         <div className="flex flex-wrap gap-2">
@@ -438,6 +449,15 @@ const AddTest: React.FC<{ onAdd: (test: ReferenceTest) => void }> = ({ onAdd }) 
             </Choice>
           ))}
         </div>
+        {kind === 'Glide' && (
+          <div className="flex flex-wrap gap-2">
+            {(['Paraffin', 'Topping'] as const).map((topic) => (
+              <Choice key={topic} active={glideTopic === topic} onClick={() => setGlideTopic(topic)}>
+                {term(topic)}
+              </Choice>
+            ))}
+          </div>
+        )}
         <label className="block text-sm font-semibold space-y-1">
           <span>{tx('Hva ble målt?', 'What was measured?')}</span>
           <select value={measure} onChange={(e) => setMeasure(e.target.value as Measure)} className={FIELD}>
