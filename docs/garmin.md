@@ -31,3 +31,5 @@ monkeyc -f monkey.jungle -e -o bin/godglid.iq -y developer_key.der           # t
 ```
 
 Copy the `.prg` file to `GARMIN/Apps` on the watch to try it. The `.iq` file is uploaded to the Connect IQ Store. Keep the key: every update must be signed with the same one, and it must never be committed.
+
+To install without a cable, upload a beta first. A beta needs its own app id, so change `id` in a copy of `manifest.xml` before you build it. Only the account that uploaded a beta can see and install it. The public release is a separate upload with the id in this repository.
